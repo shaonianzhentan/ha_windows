@@ -2,6 +2,21 @@
 
 按时间倒序，最新在最上面。
 
+## 2026-12-10 15:25 前端注册拆成三步独立标志位，多条目不再重复注册（2026.12.10.4）
+
+**原因（用户）**：添加多个条目时，JS 会不会被重复注册。
+
+**排查结果**：原来前端注册挂在 `_async_setup_once` 里，由 `hass.data[DOMAIN]` 一次判重，多条目本身不会重复。但存在一个漏洞：删掉**最后一个**条目时面板会被摘掉，`hass.data[DOMAIN]` 却还留着（空 registry），此后重新添加条目 `_async_setup_once` 直接 return，面板就再也回不来了，只能重启 HA。
+
+**改动**：
+- 前端注册拆成 `STATIC_FLAG`（静态路径）/ `JS_FLAG`（`add_extra_js_url`）/ `PANEL_FLAG`（侧栏面板）三个独立标志，各自只执行一次。
+- `async_setup_entry` 里补一次 `_async_register_frontend`，条目重加时面板能自动回来；静态路径和 JS 注入仍只做一次，不会重复加载。
+- 面板注册外面包 try/except，已存在时降级为 debug 日志而不是抛错。
+
+**验证**：`python -m py_compile __init__.py` 通过；三个标志位均有置位与判重。
+
+**备份**：上一提交 `8190fe8` 可回滚。
+
 ## 2026-12-10 15:05 删掉自定义 websocket 接口，面板自己算设备与在线（2026.12.10.3）
 
 **原因（用户）**：`ha_windows/devices`、`ha_windows/command` 是多余的一层——面板本来就能从前端数据算出来，而且 `command` 接受任意命令字符串，绕过了服务层白名单（等于任何登录用户都能发 `system.shutdown`）。
