@@ -2,6 +2,21 @@
 
 按时间倒序，最新在最上面。
 
+## 2026-12-10 17:55 补 brand 图标与 logo（2026.12.10.8）
+
+**原因（用户）**：组件需要生成 brand 图标和 logo。
+
+**依据**：HA 2026.3 起自定义集成可以自带品牌图，放 `custom_components/<domain>/brand/`，本地图优先于 brands 仓库；`icon` 必须 256/512 正方形，`logo` 短边 128–256（@2x 为 256–512）。HACS 侧要求仓库根有 `brand/icon.png`。
+
+**改动**：
+- 新增 `custom_components/ha_windows/brand/`：`icon.png` 256×256、`icon@2x.png` 512×512、`logo.png` 1024×256、`logo@2x.png` 2048×512，全部透明底、四角去白边。
+- 图标：深海军蓝→HA 蓝对角渐变的圆角方块，白色显示器轮廓，屏幕内是房屋轮廓 + 一颗暖色光点（桌面端 + HomeAssistant 的双重含义）。logo：图标 + 「HomeAssistant 桌面助手」字标，字色 `#3F8FD6`，深浅主题下都可读。
+- 仓库根另放 `brand/icon.png`、`brand/logo.png` 供 HACS 商店展示，同时保留根目录 `icon.png`、`logo.png` 兼容旧版 HACS。
+
+**验证**：四张图均 PNG 无损、尺寸与官方要求一致；`icon.png` 四角 alpha=0（已去白底），`logo.png` 内容边界 (24,40)-(977,216) 无溢出。
+
+**备份**：纯新增文件，回滚只需删除 `brand/` 两处目录。
+
 ## 2026-12-10 17:35 TV 遥控卡也并入托管，客户端与 TV 仓库的卡片目录全空（2026.12.10.7）
 
 **原因（用户）**：TV 端的也搞过来。
