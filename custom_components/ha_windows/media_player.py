@@ -1,7 +1,8 @@
-"""媒体播放器：把一台 Windows 桌面端当「媒体设备」挂到 HA 里。
+"""媒体播放器：一台 Windows 桌面端的全部控制，只挂这一个实体。
 
 不是真的播放器，而是一个控制面板式的映射：
-- 音量 = 系统音量（`desktop_audio`），拖动发 `audio.volume_set`
+- 音量 = 系统音量（`desktop_audio`），拖动发 `audio.volume_set`，加减发 `volume_up/down`
+- 媒体键（播放暂停 / 上一曲 / 下一曲）= 系统媒体键，发 `media.play_pause` / `media.prev` / `media.next`
 - 标题 = 当前活动窗口（`desktop_active_window`）
 - 开关 = **屏幕锁**（应用层，`screen.lock` / `screen.unlock`），不是系统锁：
   系统锁一锁上，前面只剩 Windows 登录界面，卡片再也点不动，所以开关只挂可远程解的这层
@@ -61,6 +62,9 @@ class WindowsMediaPlayer(BoundEntity, MediaPlayerEntity):
         | MediaPlayerEntityFeature.TURN_OFF
         | MediaPlayerEntityFeature.VOLUME_SET
         | MediaPlayerEntityFeature.VOLUME_STEP
+        | MediaPlayerEntityFeature.MEDIA_PLAY_PAUSE
+        | MediaPlayerEntityFeature.PREVIOUS_TRACK
+        | MediaPlayerEntityFeature.NEXT_TRACK
     )
 
     def __init__(self, device: WindowsDevice) -> None:
@@ -117,6 +121,17 @@ class WindowsMediaPlayer(BoundEntity, MediaPlayerEntity):
 
     async def async_volume_down(self) -> None:
         await self.device.async_send("audio.volume_down")
+
+    # ---------------------------------------------------------------- 媒体键（系统媒体键，作用于当前前台播放器）
+
+    async def async_media_play_pause(self) -> None:
+        await self.device.async_send("media.play_pause")
+
+    async def async_media_next_track(self) -> None:
+        await self.device.async_send("media.next")
+
+    async def async_media_previous_track(self) -> None:
+        await self.device.async_send("media.prev")
 
     # ---------------------------------------------------------------- 开关（= 屏幕锁）
 

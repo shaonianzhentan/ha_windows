@@ -8,13 +8,13 @@
 
 > 需要配套的 Windows 桌面端（HomeAssistantDesktop）。桌面端本身是一个标准 mobile_app 设备，
 > 传感器、通知实体、命令接收、事件上行都由它负责；本集成不新增任何服务，只提供
-> 「五张前端卡片托管 + 命令按钮 + 在线传感器」，卡片和按钮都直接走桌面端自己的 notify 实体。
+> 「五张前端卡片托管 + 一个媒体播放器 + 一个在线传感器」，全部命令走桌面端自己的 notify 实体。
 
 ## 它做什么 / 不做什么
 
-**做**：托管客户端与 TV 端的五张卡片（随集成发布、自动注册资源）、一台设备 12 个命令按钮、一个在线传感器，并把「设备在不在线」显式化，让自动化能提前拦住发不出去的命令。
+**做**：托管客户端与 TV 端的五张卡片（随集成发布、自动注册资源）；给每台设备**只加两个实体**——一个媒体播放器（音量 / 媒体键 / 屏幕锁开关）和一个在线传感器；并把「设备在不在线」显式化，让自动化能提前拦住发不出去的命令。
 
-**不做**：不接入设备、不注册传感器、不建相机实体、**也不注册任何 ha_windows 服务**、**不自己造遥控界面**。遥控界面的唯一出处就是那五张卡片，本集成只负责把它们的 js 托管好，用户不需要手动拷 `config/www`、也不需要去「资源」里加一条。命令一律用 HA 原生的 `notify.send_message` 发。
+**不做**：不接入设备、不注册传感器、不建相机实体、**不铺一堆按钮**、**也不注册任何 ha_windows 服务**、**不自己造遥控界面**。遥控界面的唯一出处就是那五张卡片，本集成只负责把它们的 js 托管好，用户不需要手动拷 `config/www`、也不需要去「资源」里加一条。命令一律用 HA 原生的 `notify.send_message` 发。
 
 ## 安装
 
@@ -35,10 +35,10 @@
 添加完会自动出现：
 
 - **五张卡片的前端资源**（`/ha_windows/desktop-*.js`、`/ha_windows/tv-remote-card.js`），仪表盘里直接 `type: custom:desktop-rtc-card` 就能用，见下一节
-- 1 个媒体播放器：`media_player.*_mei_ti`——音量、当前活动窗口标题、屏幕锁开关都在一张卡上
-- 3 个控制实体：音量数字实体、屏幕锁开关、显示器开关
-- 设备下的 12 个按钮：锁屏 / 解锁 / 锁定系统 / 熄屏 / 亮屏 / 静音 / 播放暂停 / 上一曲 / 下一曲 / 休眠 / 重启 / 关机
-- 一个「在线」二进制传感器（`device_class: connectivity`）
+- 1 个媒体播放器：`media_player.*_mei_ti`——音量、媒体键（播放暂停 / 上一曲 / 下一曲）、当前活动窗口标题、屏幕锁开关都在这一张卡上
+- 1 个「在线」二进制传感器（`device_class: connectivity`）
+
+就这两个，没有按钮、没有单独的音量数字实体、没有单独的开关。
 
 **设备改名、实体 ID 变化、桌面端重装后重新注册**，都不需要回来改配置：条目只记 `device_id`，每次发命令时现查该设备下的 `notify` 实体（优先 `mobile_app` 平台）。当前用的实体可以在在线传感器的 `notify_entity` 属性里看到。
 
@@ -50,16 +50,14 @@
 
 | 实体 | 状态来源（桌面端传感器） | 写操作（命令） |
 | --- | --- | --- |
-| `media_player.*_mei_ti` 媒体 | 音量 + 活动窗口 + 屏幕锁合成 | `audio.volume_set` / `volume_up/down`、`screen.lock` / `screen.unlock` |
-| `number.*_yin_liang` 音量 0–100 | `系统音量`（`desktop_audio`）的 state | `audio.volume_set` |
-| `switch.*_ping_mu_suo` 屏幕锁（应用层） | `会话状态` 属性 `is_custom_locked`（自绘全屏遮盖） | `screen.lock` / `screen.unlock` |
-| `switch.*_xian_shi_qi` 显示器 | `显示器`（`desktop_display`）== `on` | `screen.on` / `screen.off` |
+| `media_player.*_mei_ti` 媒体 | 音量 + 活动窗口 + 屏幕锁合成 | `audio.volume_set` / `volume_up/down`、`media.play_pause` / `media.prev` / `media.next`、`screen.lock` / `screen.unlock` |
+| `binary_sensor.*_zai_xian` 在线 | 该设备下任意实体近 3 分钟有无更新 | 无（只读） |
 
-**屏幕锁开关的属性**（只透传设备上报的值，插件不自己存）：`locked` = `is_custom_locked`、`system_locked` = `is_locked`、`lock_reason` = `custom_lock_reason`。因为是轮询上报，锁屏后属性最长滞后约一分钟。媒体播放器上同样带这三个属性。
+**媒体播放器属性**（只透传设备上报的值，插件不自己存）：`screen_locked` = `is_custom_locked`、`system_locked` = `is_locked`、`lock_reason` = `custom_lock_reason`、`display_on`、`running_apps_count`，以及解析到的来源实体 `volume_entity` / `window_entity`。因为是轮询上报，锁屏后属性最长滞后约一分钟。
 
 **媒体播放器映射关系**：`volume_level` = 系统音量 ÷ 100，`media_title` = 当前活动窗口标题（屏幕锁生效时为空），开关（`turn_on` / `turn_off`）= 屏幕锁的解除/上锁；状态 `off`（屏幕锁生效）/ `on`（其余）。状态用 `on` 而不是 `playing`——桌面端没有真实的播放状态上报，标成播放会和实际不符。
 
-**两把锁为什么必须分开**：`screen.lock` / `screen.unlock` 管的是自绘的那层全屏遮盖（应用层），`system.lock` 走的是 `WindowsAPI.LockWorkStation()`（系统层）。系统锁一旦锁上，前面只剩 Windows 登录界面，任何命令都进不来，要解锁只能在机器前输凭据。它是单向动作，所以做成**按钮「锁定系统」**（`button.*_system_windows_lock`）而不是开关——开关点回去必然失败。想在锁屏后远程进去操作，用屏幕锁，或者在 `desktop-rtc-card` 的画面上直接输 Windows 密码。
+**两把锁为什么必须分开**：`screen.lock` / `screen.unlock` 管的是自绘的那层全屏遮盖（应用层），`system.lock` 走的是 `WindowsAPI.LockWorkStation()`（系统层）。系统锁一旦锁上，前面只剩 Windows 登录界面，任何命令都进不来，要解锁只能在机器前输凭据。它是单向动作，做不成开关，所以本集成**不提供**锁定系统的实体——要锁系统请用卡片或直接用手机命令；想在锁屏后远程进去操作，用屏幕锁（媒体播放器的开关），或者在 `desktop-rtc-card` 的画面上直接输 Windows 密码。
 
 来源实体按「设备 + 注册名」现查，找不到时退到 `unique_id` 尾部（`desktop_audio` / `desktop_session` / `desktop_display` / `desktop_active_window`），所以设备改名、实体 ID 重新 slug 化都不需要重配。来源实体还没上报过时，控制实体显示为不可用，不会给一个假状态。
 
@@ -103,7 +101,7 @@ HA 的 `notify` 对离线设备**照样返回成功**，消息会静默丢失。
 
 > 该设备下任意实体在最近 3 分钟内更新过 → 在线
 
-离线时：按钮点了直接报错，不会假装发送成功。卡片里各有一份自己的判定（同 device 任一实体 **120 秒**内更新过即在线），并且按客户端的既定口径**只提示不禁用**——心跳停更不等于连不上，远控按钮永不置灰。
+离线时：对媒体播放器做操作直接报错，不会假装发送成功。卡片里各有一份自己的判定（同 device 任一实体 **120 秒**内更新过即在线），并且按客户端的既定口径**只提示不禁用**——心跳停更不等于连不上，远控按钮永不置灰。
 
 自动化里可以用「在线」传感器做前置条件：
 

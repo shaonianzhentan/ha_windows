@@ -2,6 +2,24 @@
 
 按时间倒序，最新在最上面。时间为提交时间。
 
+## 2026-12-10 20:2x 实体收敛到 2 个：只留媒体播放器 + 在线传感器（2026.12.10.17）
+
+**原因（用户）**：「我要那么多实体干啥，不要的都删除掉。」此前 17 个实体（12 个按钮 + 音量数字 + 屏幕锁开关 + 显示器开关 + 在线 + 媒体播放器）里，只有媒体播放器是用户真正要的。
+
+**改动**：
+- 删除 `button.py`、`number.py`、`switch.py` 三个平台文件（连同「锁定系统」「熄屏/亮屏」「静音」「休眠/重启/关机」「音量数字实体」「屏幕锁开关」「显示器开关」全部实体）。
+- `const.py`：`PLATFORMS` 收为 `["binary_sensor", "media_player"]`。
+- `media_player.py`：补 `MEDIA_PLAY_PAUSE | PREVIOUS_TRACK | NEXT_TRACK` 三个 feature，对应 `media.play_pause` / `media.next` / `media.prev`（原来这三个能力在按钮上，删按钮不能把能力丢掉）；音量 `VOLUME_SET` / `VOLUME_STEP` 与开关（屏幕锁）保持不变。
+- `README.md`：实体表改成两行；「做/不做」、自动出现清单、离线说明、两把锁说明同步改写（不再提按钮与锁定系统实体）。
+- `__init__.py` / `media_player.py` 顶部文档同步。
+- 版本 `2026.12.10.16` → `2026.12.10.17`。
+
+**留给用户的取舍**：锁定系统（`system.lock`）、熄屏/亮屏（`screen.off` / `screen.on`）、休眠/重启/关机这些**没有**对应的 HA 实体了，需要时请走卡片或自动化直接 `notify.send_message`。系统锁是单向动作，本来也不适合做成开关。
+
+**验证**：`py_compile` 过 const / media_player / __init__ / binding / binary_sensor / entity / device；组件内 grep `button.py|number.py|switch.py` 引用只剩 PLATFORMS（已改）；frontend 卡片不引用任何 button/number/switch 实体，无残留。
+
+**备份**：上一个提交 `f5bfd3a` 可回滚。
+
 ## 2026-12-10 19:40 只留最新 HA 的 brand 路径，删掉旧版兼容图标（2026.12.10.16）
 
 **原因（用户）**：不用兼容旧版，直接适配最新 HA。
