@@ -1,9 +1,9 @@
 """控制实体与桌面端已注册传感器之间的绑定。
 
-桌面端自己注册了一批传感器（系统音量 / 会话状态 / 显示器 …），状态在 HA 里已经有了。
+桌面端自己注册了一批传感器（系统音量 / 会话状态 / 显示器 / 活动窗口 …），状态在 HA 里已经有了。
 控制实体不重造状态，只做两件事：
 
-1. 读：按设备实时找到那个来源实体，把它的 state 翻译成控制实体自己的状态；
+1. 读：按设备实时找到那些来源实体，把它们的 state / attributes 翻译成自己的状态；
 2. 写：调 `notify.send_message` 发命令，真正改状态的是桌面端，下一轮上报再回来。
 
 所以设备改名、来源实体 ID 变化都不影响——每次都是现查。
@@ -35,13 +35,14 @@ class SourceSpec:
 SOURCE_AUDIO = SourceSpec(("系统音量",), ("desktop_audio",))
 SOURCE_SESSION = SourceSpec(("会话状态",), ("desktop_session",))
 SOURCE_DISPLAY = SourceSpec(("显示器",), ("desktop_display",))
+SOURCE_ACTIVE_WINDOW = SourceSpec(("活动窗口",), ("desktop_active_window",))
 
 
 def find_source(hass: HomeAssistant, device_id: str, spec: SourceSpec) -> str | None:
     """在这台设备下找来源实体。
 
     先认注册名（客户端 register_sensor 时的 Name），再退到 unique_id 尾部
-    （客户端常量 desktop_audio / desktop_session / desktop_display）。
+    （客户端常量 desktop_audio / desktop_session / desktop_display / desktop_active_window）。
     """
     registry = er.async_get(hass)
     entries = er.async_entries_for_device(
@@ -56,16 +57,21 @@ def find_source(hass: HomeAssistant, device_id: str, spec: SourceSpec) -> str | 
         if entry.domain != "sensor":
             continue
         unique_id = entry.unique_id or ""
-        if any(unique_id.endswith(tail) or unique_id == tail for tail in spec.unique_tails):
+        if any(
+            unique_id.endswith(tail) or unique_id == tail for tail in spec.unique_tails
+        ):
             return entry.entity_id
 
     return None
 
 
 class BoundEntity(HaWindowsEntity):
-    """状态来自桌面端的某个传感器，写操作走命令。"""
+    """状态来自桌面端的若干传感器，写操作走命令。
 
-    SOURCE: SourceSpec
+    `SOURCES` 的 key 由子类定义，取值时用同一个 key 拿状态。
+    """
+
+    SOURCES: dict[str, SourceSpec] = {}
 
     def __init__(
         self,
@@ -75,38 +81,50 @@ class BoundEntity(HaWindowsEntity):
         icon: str | None = None,
     ) -> None:
         super().__init__(device, key, name, icon)
-        self._src_entity: str | None = None
+        self._sources: dict[str, str | None] = dict.fromkeys(self.SOURCES)
         self._unsub_state = None
 
     # ---------------------------------------------------------------- 来源解析
 
-    @property
-    def source_entity(self) -> str | None:
-        return self._src_entity
+    def source_entity(self, key: str) -> str | None:
+        return self._sources.get(key)
 
-    @property
-    def source_state(self) -> State | None:
-        if self._src_entity is None:
+    def source_state(self, key: str) -> State | None:
+        entity_id = self._sources.get(key)
+        if entity_id is None:
             return None
-        return self.hass.states.get(self._src_entity)
+        return self.hass.states.get(entity_id)
+
+    def source_value(self, key: str) -> str | None:
+        state = self.source_state(key)
+        return None if state is None else state.state
+
+    def source_attr(self, key: str, attribute: str):
+        state = self.source_state(key)
+        return None if state is None else state.attributes.get(attribute)
 
     @callback
     def _attach(self) -> None:
-        """重新解析来源实体并挂监听；来源没变时什么都不做。"""
-        source = find_source(self.hass, self.device.device_id, self.SOURCE)
-        if source == self._src_entity:
+        """重新解析来源实体；解析结果有变化时重挂监听。"""
+        resolved: dict[str, str | None] = {}
+        for key, spec in self.SOURCES.items():
+            resolved[key] = find_source(self.hass, self.device.device_id, spec)
+
+        if resolved == self._sources:
             return
+
+        self._sources = resolved
 
         if self._unsub_state is not None:
             self._unsub_state()
             self._unsub_state = None
 
-        self._src_entity = source
-        if source is not None:
+        tracked = [entity_id for entity_id in resolved.values() if entity_id]
+        if tracked:
             self._unsub_state = async_track_state_change_event(
-                self.hass, [source], self._handle_source_event
+                self.hass, tracked, self._handle_source_event
             )
-        _LOGGER.debug("%s 的来源实体解析为 %s", self.entity_id, source)
+        _LOGGER.debug("%s 的来源实体解析为 %s", self.entity_id, resolved)
 
     @callback
     def _handle_source_event(self, _event: Event) -> None:
@@ -138,4 +156,8 @@ class BoundEntity(HaWindowsEntity):
     @property
     def available(self) -> bool:
         # 来源传感器还没上报过时不要显示一个假状态
-        return self.device.online and self.source_state is not None
+        if not self.device.online:
+            return False
+        return all(
+            self.source_state(key) is not None for key in self.SOURCES
+        )

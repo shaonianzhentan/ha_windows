@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .binding import SOURCE_AUDIO, BoundEntity
-from .const import DOMAIN
+from .const import CONF_DEVICE_ID, DOMAIN
 from .device import WindowsDevice
 
 
@@ -22,7 +22,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    device: WindowsDevice = hass.data[DOMAIN].get(entry.data["device_id"])
+    device: WindowsDevice = hass.data[DOMAIN].get(entry.data[CONF_DEVICE_ID])
     if device is None:
         return
     async_add_entities([WindowsVolumeNumber(device)], update_before_add=False)
@@ -31,7 +31,7 @@ async def async_setup_entry(
 class WindowsVolumeNumber(BoundEntity, NumberEntity):
     """系统音量：0–100，取整。"""
 
-    SOURCE = SOURCE_AUDIO
+    SOURCES = {"audio": SOURCE_AUDIO}
 
     _attr_native_min_value = 0
     _attr_native_max_value = 100
@@ -44,11 +44,8 @@ class WindowsVolumeNumber(BoundEntity, NumberEntity):
 
     @property
     def native_value(self) -> float | None:
-        state = self.source_state
-        if state is None:
-            return None
         try:
-            value = float(state.state)
+            value = float(self.source_value("audio"))
         except (TypeError, ValueError):
             return None  # 客户端取不到音量时上报的是 unknown
         return max(0.0, min(100.0, value))

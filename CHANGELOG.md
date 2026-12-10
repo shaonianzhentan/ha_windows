@@ -2,6 +2,25 @@
 
 按时间倒序，最新在最上面。
 
+## 2026-12-10 19:05 新增媒体播放器实体，锁屏拆成系统锁屏 / 应用锁屏（2026.12.10.11）
+
+**原因（用户）**：生成一个媒体播放器实体方便映射——音量=系统音量、标题=当前活动窗口；并把系统锁屏和应用锁屏分开。
+
+**依据（客户端 `CommandService.cs`）**：`lock.lock` / `lock.unlock` 走 `LockScreenService.RequestLock/RequestUnlock`（自绘全屏锁）；`screen.windows_lock` 走 `WindowsAPI.LockWorkStation()`（系统锁）；`screen.lock` 是「有密码走自绘、没密码退回系统锁」。`DeviceStatusService` 的会话传感器分别上报 `is_locked` 和 `is_custom_locked`，正好能分开判。
+
+**改动**：
+- `binding.py`：`SOURCE` 单源改为 `SOURCES` 多源字典，新增 `source_value()` / `source_attr()`；监听改为跟踪一组实体，`available` 要求所有来源都已上报。新增 `SOURCE_ACTIVE_WINDOW`（`desktop_active_window`）。
+- 新增 `media_player.py`：`WindowsMediaPlayer`，`volume_level` 读 `desktop_audio`（÷100），`media_title` 读 `desktop_active_window`，开关即屏幕亮灭；状态 `off`（屏幕灭）/ `idle`（任一锁屏生效）/ `on`。支持 `TURN_ON`/`TURN_OFF`/`VOLUME_SET`/`VOLUME_STEP`。**没有**声明 `VOLUME_MUTE`——客户端 `is_muted` 恒 false，声明了就是个假按钮。
+- `switch.py`：原来的单一「锁屏」拆成 `WindowsLockSwitch`（`is_custom_locked`，`lock.lock` / `lock.unlock`）与 `WindowsSystemLockSwitch`（`is_locked`，只能 `screen.windows_lock`）；系统锁的 `turn_off` 直接抛 `HomeAssistantError` 说明为什么解不了。
+- `number.py`、`switch.py` 适配新的多源接口。
+- `const.py`：`PLATFORMS` 增加 `media_player`。
+
+**已知限制**：媒体状态用 `on` 不用 `playing`（客户端无播放状态上报）；音量回读仍受客户端轮询周期影响（30–60s）。
+
+**验证**：5 个 py 文件 `py_compile` 通过；`source_value/source_attr` 调用点已逐一核对 key 与来源一致。
+
+**备份**：上一个提交 `8f8f1d2` 可回滚。
+
 ## 2026-12-10 18:45 补控制实体：音量数字实体 + 锁屏/屏幕开关（2026.12.10.10）
 
 **原因（用户）**：要的是「控制」这一块——音量应该是个数字实体、实际值关联系统音量；锁屏应该是个开关、状态读设备里的实体。此前只做了命令按钮，属于「一下子」而不是「可调」。

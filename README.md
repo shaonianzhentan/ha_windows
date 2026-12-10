@@ -33,7 +33,8 @@
 添加完会自动出现：
 
 - **五张卡片的前端资源**（`/ha_windows/desktop-*.js`、`/ha_windows/tv-remote-card.js`），仪表盘里直接 `type: custom:desktop-rtc-card` 就能用，见下一节
-- 3 个控制实体：`number.*_yin_liang`（音量滑条）、`switch.*_suo_ping`（锁屏）、`switch.*_ping_mu`（屏幕亮灭）——状态直接读桌面端的传感器，见下一节
+- 1 个媒体播放器：`media_player.*_mei_ti`——音量、当前活动窗口标题、屏幕开关都在一张卡上
+- 4 个控制实体：音量数字实体、应用锁屏开关、系统锁屏开关、屏幕开关
 - 设备下的 12 个按钮：锁屏 / 解锁 / 熄屏 / 亮屏 / 静音 / 播放暂停 / 上一曲 / 下一曲 / 休眠 / 重启 / 关机 / 上报锁屏状态
 - 一个「在线」二进制传感器（`device_class: connectivity`）
 
@@ -47,16 +48,22 @@
 
 | 实体 | 状态来源（桌面端传感器） | 写操作（命令） |
 | --- | --- | --- |
+| `media_player.*_mei_ti` 媒体 | 音量 + 活动窗口 + 显示器 + 会话状态合成 | `audio.volume_set` / `volume_up/down`、`screen.on` / `screen.off` |
 | `number.*_yin_liang` 音量 0–100 | `系统音量`（`desktop_audio`）的 state | `audio.volume_set` |
-| `switch.*_suo_ping` 锁屏 | `会话状态`（`desktop_session`）== `locked`（系统锁屏与自绘锁屏都算） | `lock.lock` / `lock.unlock` |
+| `switch.*_ying_yong_suo_ping` 应用锁屏 | `会话状态` 属性 `is_custom_locked`（自绘全屏锁） | `lock.lock` / `lock.unlock` |
+| `switch.*_xi_tong_suo_ping` 系统锁屏 | `会话状态` 属性 `is_locked`（Win+L 那种） | 只能 `screen.windows_lock`，**不能远程解** |
 | `switch.*_ping_mu` 屏幕 | `显示器`（`desktop_display`）== `on` | `screen.on` / `screen.off` |
 
-来源实体按「设备 + 注册名」现查，找不到时退到 `unique_id` 尾部（`desktop_audio` / `desktop_session` / `desktop_display`），所以设备改名、实体 ID 重新 slug 化都不需要重配。来源实体还没上报过时，控制实体显示为不可用，不会给一个假状态。
+**媒体播放器映射关系**：`volume_level` = 系统音量 ÷ 100，`media_title` = 当前活动窗口标题，开关（`turn_on` / `turn_off`）= 屏幕亮灭；状态 `off`（屏幕灭）/ `idle`（锁屏中，系统锁屏或应用锁屏都算）/ `on`（其他）。状态用 `on` 而不是 `playing`——桌面端没有真实的播放状态上报，标成播放会和实际不符。
 
-两点必须知道的：
+**两把锁为什么必须分开**：`lock.lock` / `lock.unlock` 解的是自绘的那层全屏锁，`screen.windows_lock` 走的是 `WindowsAPI.LockWorkStation()`。系统锁屏一旦锁上，前面只剩 Windows 登录界面，任何命令都进不来，要解锁只能在机器前输凭据——所以系统锁屏开关只能开、关了会直接报错提示。想让「锁了还能远程解」，用应用锁屏。
+
+来源实体按「设备 + 注册名」现查，找不到时退到 `unique_id` 尾部（`desktop_audio` / `desktop_session` / `desktop_display` / `desktop_active_window`），所以设备改名、实体 ID 重新 slug 化都不需要重配。来源实体还没上报过时，控制实体显示为不可用，不会给一个假状态。
+
+两个必须知道的：
 
 - **音量反馈有延迟**。桌面端是轮询上报（约 30–60 秒一轮），拖完滑条状态不会立刻跳，下一轮上报才对齐。
-- **`lock.lock` 需要先在桌面端设过锁屏密码**，否则客户端会直接忽略这条命令，开关会自己弹回去。
+- **`lock.lock` 需要先在桌面端设过锁屏密码**，否则客户端会直接忽略这条命令，应用锁屏开关会自己弹回去。
 
 静音暂时没做成开关：客户端上报的 `is_muted` 目前恒为 `false`（`DeviceStatusService.GatherDeviceStatus` 里写死），拿它当状态只会一直显示「未静音」。要的话得先在客户端把真实的静音状态读出来。
 

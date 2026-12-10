@@ -13,8 +13,8 @@ CONF_NOTIFY_ENTITY = "notify_entity"
 CONFIG_ENTRY_VERSION = 2
 
 # 平台清单：传感器类实体全部由桌面端自己注册，这里只提供
-# 命令按钮、在线传感器、以及绑定到桌面端传感器的控制实体（音量 / 锁屏 / 屏幕）
-PLATFORMS = ["button", "binary_sensor", "number", "switch"]
+# 命令按钮、在线传感器、以及绑定到桌面端传感器的控制实体（音量 / 锁屏 / 屏幕 / 媒体）
+PLATFORMS = ["button", "binary_sensor", "number", "switch", "media_player"]
 
 # 在线判定窗口：桌面端的资源类传感器上报周期在 1 分钟内，留 3 倍余量
 ONLINE_WINDOW = timedelta(minutes=3)
