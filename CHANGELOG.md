@@ -2,6 +2,23 @@
 
 按时间倒序，最新在最上面。
 
+## 2026-12-10 19:35 锁的两个实体改叫「屏幕锁 / 系统锁」（2026.12.10.13）
+
+**原因（用户）**：应该按 screen / system 来分——system 是系统，screen 是应用。
+
+**改动**：
+- `switch.py`：`WindowsLockSwitch`（key `lock`，名「应用锁屏」）→ `WindowsScreenLockSwitch`（key `screen_lock`，名「屏幕锁」，`mdi:lock-outline`），实际语义不变：`is_custom_locked` + `lock.lock` / `lock.unlock`，即客户端 `screen.lock` 那一族的应用层全屏遮盖。
+- `WindowsSystemLockSwitch` 名字由「系统锁屏」改为「系统锁」（key 仍是 `system_lock`），命令仍是只能 `screen.windows_lock`。
+- 显示器开关名由「屏幕」改为「显示器」（key `display` 不变），避免和「屏幕锁」混在一起。
+- `media_player.py`：`app_locked` 属性改名 `screen_locked`，文案统一为「屏幕锁」。
+- README 表格与说明同步。
+
+**注意（已装过的环境）**：`屏幕锁` 的 unique_id 由 `{device_id}_lock` 变成 `{device_id}_screen_lock`，旧的 `switch.*_suo_ping` 会变成无主实体，删掉即可。
+
+**验证**：`py_compile` 通过；README 里已无「应用锁屏」旧称。
+
+**备份**：上一个提交 `7945b9f` 可回滚。
+
 ## 2026-12-10 19:20 媒体播放器的开关改挂应用锁屏（2026.12.10.12）
 
 **原因（用户）**：开关别用屏幕，也别碰系统锁——容易把系统锁住、把连接断掉。改用应用锁的开关。

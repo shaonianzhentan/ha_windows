@@ -1,10 +1,10 @@
-"""开关类控制：应用锁屏、系统锁屏、显示器。
+"""开关类控制：屏幕锁（应用层）、系统锁、显示器。
 
-状态一律读桌面端已上报的传感器，写操作发命令：
-- 应用锁屏（自绘全屏锁）→ 会话状态属性 `is_custom_locked`，写 `lock.lock` / `lock.unlock`
-- 系统锁屏（Win+L 那种）→ 会话状态属性 `is_locked`，只能写 `screen.windows_lock`；
-  解除必须用 Windows 凭据，客户端没有也不该有这条通道
-- 显示器 → `on` / `off`，写 `screen.on` / `screen.off`
+两把锁按「谁盖住了机器」来分，名字跟命令族对齐：
+- 屏幕锁 = `screen.lock` 那一层：桌面端自己画的全屏遮盖（应用层），可远程解 → `lock.lock` / `lock.unlock`
+- 系统锁 = `screen.windows_lock` 那一层：Windows 登录锁（系统层），只能锁不能远程解
+状态分别读会话传感器的 `is_custom_locked` / `is_locked`。
+显示器亮灭是另一件事，写 `screen.on` / `screen.off`。
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ async def async_setup_entry(
         return
     async_add_entities(
         [
-            WindowsLockSwitch(device),
+            WindowsScreenLockSwitch(device),
             WindowsSystemLockSwitch(device),
             WindowsDisplaySwitch(device),
         ],
@@ -38,13 +38,13 @@ async def async_setup_entry(
     )
 
 
-class WindowsLockSwitch(BoundEntity, SwitchEntity):
-    """应用锁屏：自绘的全屏锁，可用命令解开。"""
+class WindowsScreenLockSwitch(BoundEntity, SwitchEntity):
+    """屏幕锁（应用层）：桌面端自绘的全屏遮盖，可远程解。"""
 
     SOURCES = {"session": SOURCE_SESSION}
 
     def __init__(self, device: WindowsDevice) -> None:
-        super().__init__(device, "lock", "应用锁屏", "mdi:lock")
+        super().__init__(device, "screen_lock", "屏幕锁", "mdi:lock-outline")
 
     @property
     def is_on(self) -> bool:
@@ -59,12 +59,12 @@ class WindowsLockSwitch(BoundEntity, SwitchEntity):
 
 
 class WindowsSystemLockSwitch(BoundEntity, SwitchEntity):
-    """系统锁屏：Windows 自己的登录锁，只能锁、不能远程解。"""
+    """系统锁：Windows 登录锁，只能锁、不能远程解。"""
 
     SOURCES = {"session": SOURCE_SESSION}
 
     def __init__(self, device: WindowsDevice) -> None:
-        super().__init__(device, "system_lock", "系统锁屏", "mdi:lock-alert")
+        super().__init__(device, "system_lock", "系统锁", "mdi:lock-alert")
 
     @property
     def is_on(self) -> bool:
@@ -75,8 +75,8 @@ class WindowsSystemLockSwitch(BoundEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs) -> None:
         raise HomeAssistantError(
-            "系统锁屏不能远程解除：那条路上只有 Windows 登录界面，"
-            "要解锁得在机器前输入凭据。需要可远程解的锁请用「应用锁屏」"
+            "系统锁不能远程解除：那条路上只有 Windows 登录界面，"
+            "要解锁得在机器前输入凭据。需要可远程解的锁请用「屏幕锁」"
         )
 
 
@@ -86,7 +86,7 @@ class WindowsDisplaySwitch(BoundEntity, SwitchEntity):
     SOURCES = {"display": SOURCE_DISPLAY}
 
     def __init__(self, device: WindowsDevice) -> None:
-        super().__init__(device, "display", "屏幕", "mdi:monitor")
+        super().__init__(device, "display", "显示器", "mdi:monitor")
 
     @property
     def is_on(self) -> bool:

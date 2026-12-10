@@ -3,9 +3,9 @@
 不是真的播放器，而是一个控制面板式的映射：
 - 音量 = 系统音量（`desktop_audio`），拖动发 `audio.volume_set`
 - 标题 = 当前活动窗口（`desktop_active_window`）
-- 开关 = **应用锁屏**（`lock.lock` / `lock.unlock`），不是屏幕、更不是系统锁屏：
-  系统锁屏一锁上，命令通道就断了，卡片再也点不动，所以开关只挂自绘锁这层
-- 状态 = 应用锁生效 → off（锁住）；否则 on
+- 开关 = **屏幕锁**（应用层，`lock.lock` / `lock.unlock`），不是系统锁：
+  系统锁一锁上，前面只剩 Windows 登录界面，卡片再也点不动，所以开关只挂可远程解的这层
+- 状态 = 屏幕锁生效 → off（锁住）；否则 on
 
 为什么状态用 on 而不是 playing：桌面端没有真实的播放状态上报，
 标成 playing 只是好看，会和实际不符；要真的有播放状态得客户端补一个媒体会话传感器。
@@ -46,7 +46,7 @@ async def async_setup_entry(
 
 
 class WindowsMediaPlayer(BoundEntity, MediaPlayerEntity):
-    """系统音量 + 活动窗口 + 应用锁屏的合成视图。"""
+    """系统音量 + 活动窗口 + 屏幕锁的合成视图。"""
 
     SOURCES = {
         "audio": SOURCE_AUDIO,
@@ -69,18 +69,18 @@ class WindowsMediaPlayer(BoundEntity, MediaPlayerEntity):
     # ---------------------------------------------------------------- 状态
 
     @property
-    def _app_locked(self) -> bool:
+    def _screen_locked(self) -> bool:
         return bool(self.source_attr("session", "is_custom_locked"))
 
     @property
     def state(self) -> MediaPlayerState:
-        # 开关就是应用锁屏：锁着 = off，开着 = on
-        return MediaPlayerState.OFF if self._app_locked else MediaPlayerState.ON
+        # 开关就是屏幕锁：锁着 = off，开着 = on
+        return MediaPlayerState.OFF if self._screen_locked else MediaPlayerState.ON
 
     @property
     def media_title(self) -> str | None:
         # 锁着的时候屏幕上是什么，对用户没有意义
-        if self._app_locked:
+        if self._screen_locked:
             return None
         value = self.source_value("window")
         return value or None
@@ -88,7 +88,7 @@ class WindowsMediaPlayer(BoundEntity, MediaPlayerEntity):
     @property
     def extra_state_attributes(self) -> dict:
         return {
-            "app_locked": self._app_locked,
+            "screen_locked": self._screen_locked,
             "system_locked": bool(self.source_attr("session", "is_locked")),
             "display_on": self.source_value("display") == "on",
             "running_apps_count": self.source_attr("window", "running_apps_count"),
@@ -117,12 +117,12 @@ class WindowsMediaPlayer(BoundEntity, MediaPlayerEntity):
     async def async_volume_down(self) -> None:
         await self.device.async_send("audio.volume_down")
 
-    # ---------------------------------------------------------------- 开关（= 应用锁屏）
+    # ---------------------------------------------------------------- 开关（= 屏幕锁）
 
     async def async_turn_on(self) -> None:
-        """开 = 解除应用锁屏。"""
+        """开 = 解除屏幕锁（应用层那层遮盖）。"""
         await self.device.async_send("lock.unlock")
 
     async def async_turn_off(self) -> None:
-        """关 = 上应用锁屏（没设过锁屏密码时客户端会忽略，按钮会弹回）。"""
+        """关 = 上屏幕锁（没设过锁屏密码时客户端会忽略，按钮会弹回）。"""
         await self.device.async_send("lock.lock")
