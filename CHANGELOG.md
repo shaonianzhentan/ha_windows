@@ -2,6 +2,19 @@
 
 按时间倒序，最新在最上面。
 
+## 2026-12-10 15:05 删掉自定义 websocket 接口，面板自己算设备与在线（2026.12.10.3）
+
+**原因（用户）**：`ha_windows/devices`、`ha_windows/command` 是多余的一层——面板本来就能从前端数据算出来，而且 `command` 接受任意命令字符串，绕过了服务层白名单（等于任何登录用户都能发 `system.shutdown`）。
+
+**改动**：
+- 删除 `websocket_api.py`，`__init__.py` 不再注册 ws 命令。
+- 面板改为纯前端推导：设备 = `hass.entities` 里 `platform === "ha_windows"` 的实体按 `device_id` 分组；在线 = 该设备下 `device_class = connectivity` 传感器的状态（这个状态本来就是后端 `device.async_refresh()` 算的，两边同一口径）。清单每 5 秒最多重建一次，在线状态在每次 `hass` 更新时增量同步。
+- 下发改为 `hass.callService("ha_windows", <服务名>, {entity_id, ...})`，走服务层白名单与参数校验，和自动化调用完全一致。
+
+**验证**：`python -m py_compile` 通过、`node --check` 通过；全仓库已无 `websocket_api` / `ha_windows/command` / `ha_windows/devices` / `sendMessagePromise` 残留。
+
+**备份**：上一提交 `2a65b3a` 可回滚。
+
 ## 2026-12-10 14:55 显示名改为 HomeAssistant桌面助手（2026.12.10.2）
 
 **原因（用户）**：组件名称要叫「HomeAssistant桌面助手」，不用「家庭助理 Windows」。

@@ -1,13 +1,18 @@
 /**
- * ha_windows 侧栏面板：一台电脑的无线键鼠 + 常用操作按钮。
+ * HomeAssistant桌面助手 · 侧栏面板
  *
- * 面板由集成自动注册（custom panel），不需要手动加卡片。
- * 所有命令都走 websocket ha_windows/command → 服务端按在线状态判定后下发。
+ * 面板自己算设备清单和在线状态，不依赖任何自定义 websocket 接口：
+ *   - 设备：hass.entities 里 platform === "ha_windows" 的实体，按 device_id 分组
+ *   - 在线：该设备下 device_class = connectivity 的二进制传感器，state === "on"
+ *            （这个状态就是后端 device.async_refresh() 算出来的，两边同一套口径）
+ *   - 下发：直接 hass.callService("ha_windows", <服务名>, {entity_id, ...字段})
+ *            受服务层白名单与参数校验约束，和自动化里调服务完全一致
  */
 
-const MOVE_INTERVAL = 70; // 相对移动的节流间隔，和桌面端触摸板一致
+const MOVE_INTERVAL = 70; // 相对移动节流（和桌面端触摸板一致）
 const TAP_MS = 260;
 const TAP_PX = 12;
+const SCAN_INTERVAL = 5000; // 设备清单全量重建的最短间隔
 
 const STYLE = `
   :host {
@@ -59,27 +64,40 @@ const STYLE = `
   .err { color: #c62828; font-size: 12px; margin-top: 8px; min-height: 16px; }
 `;
 
-const KEY_ROWS = [
-  [["切窗口", "alt", "tab"], ["↑", "up"], ["返回", "esc"]],
-  [["←", "left"], ["确定", "enter"], ["→", "right"]],
-  [["主页", "win"], ["↓", "down"], ["Tab", "tab"]],
+// [文案, 服务名, 参数]
+const MOUSE_ACTIONS = [
+  ["左键", "mouse_click", { button: "left" }],
+  ["右键", "mouse_click", { button: "right" }],
+  ["中键", "mouse_click", { button: "middle" }],
+  ["滚轮↑", "mouse_scroll", { delta: 1 }],
+  ["滚轮↓", "mouse_scroll", { delta: -1 }],
+  ["上报锁屏", "lock_status", {}],
 ];
 
-const ACTION_BUTTONS = [
-  ["左键", "mouse.click_left"],
-  ["右键", "mouse.click_right"],
-  ["中键", "mouse.click_middle"],
-  ["滚轮↑", "mouse.scroll|1"],
-  ["滚轮↓", "mouse.scroll|-1"],
-  ["截屏状态", "lock.status"],
+const KEY_ROWS = [
+  [
+    ["切窗口", "keyboard_hotkey", { keys: ["alt", "tab"] }],
+    ["↑", "keyboard_key", { key: "up" }],
+    ["返回", "keyboard_key", { key: "esc" }],
+  ],
+  [
+    ["←", "keyboard_key", { key: "left" }],
+    ["确定", "keyboard_key", { key: "enter" }],
+    ["→", "keyboard_key", { key: "right" }],
+  ],
+  [
+    ["主页", "keyboard_key", { key: "win" }],
+    ["↓", "keyboard_key", { key: "down" }],
+    ["Tab", "keyboard_key", { key: "tab" }],
+  ],
 ];
 
 const QUICK_ROWS = [
-  [["锁屏", "lock.lock"], ["解锁", "lock.unlock"]],
-  [["熄屏", "screen.off"], ["亮屏", "screen.on"]],
-  [["静音", "audio.mute|true"], ["播放暂停", "media.play_pause"]],
-  [["上一曲", "media.prev"], ["下一曲", "media.next"]],
-  [["休眠", "system.sleep"], ["重启", "system.restart"]],
+  [["锁屏", "lock_lock", {}], ["解锁", "lock_unlock", {}]],
+  [["熄屏", "screen_off", {}], ["亮屏", "screen_on", {}]],
+  [["静音", "volume_mute", { mute: true }], ["播放暂停", "media_play_pause", {}]],
+  [["上一曲", "media_prev", {}], ["下一曲", "media_next", {}]],
+  [["休眠", "system_sleep", {}], ["重启", "system_restart", {}]],
 ];
 
 class HaWindowsPanel extends HTMLElement {
@@ -87,6 +105,7 @@ class HaWindowsPanel extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._devices = [];
+    this._scannedAt = 0;
     this._current = null;
     this._moveBuffer = { dx: 0, dy: 0 };
     this._moveTimer = null;
@@ -98,10 +117,22 @@ class HaWindowsPanel extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (!this._rendered) this._render();
-    if (!this._loaded) {
-      this._loaded = true;
-      this._load();
+
+    const now = Date.now();
+    if (!this._devices.length || now - this._scannedAt > SCAN_INTERVAL) {
+      const devices = this._scan();
+      const changed =
+        devices.length !== this._devices.length ||
+        devices.some((d, i) => d.device_id !== this._devices[i]?.device_id);
+      this._devices = devices;
+      this._scannedAt = now;
+      if (!this._current || !devices.some((d) => d.device_id === this._current)) {
+        this._current = devices[0]?.device_id ?? null;
+      }
+      if (changed) this._renderTabs();
     }
+
+    this._syncStates();
   }
 
   set narrow(_narrow) {}
@@ -114,7 +145,7 @@ class HaWindowsPanel extends HTMLElement {
       <div class="wrap">
         <div class="head">
           <div class="title">Windows 遥控</div>
-          <span class="badge" id="badge">连接中</span>
+          <span class="badge" id="badge">未配置设备</span>
         </div>
         <div class="tabs" id="tabs"></div>
         <div class="pad" id="pad">触摸板</div>
@@ -125,7 +156,7 @@ class HaWindowsPanel extends HTMLElement {
         </div>
         <div class="grid" id="keys"></div>
         <div class="grid" id="quick"></div>
-        <div class="hint">相对移动不依赖分辨率；离线时所有按钮禁用。</div>
+        <div class="hint">单指移动 / 轻点左键 / 双指滚动；离线时全部禁用。</div>
         <div class="err" id="err"></div>
       </div>`;
 
@@ -133,44 +164,38 @@ class HaWindowsPanel extends HTMLElement {
     this._pad = this.shadowRoot.getElementById("pad");
     this._err = this.shadowRoot.getElementById("err");
 
-    this._buildGrid(this.shadowRoot.getElementById("grid"), ACTION_BUTTONS);
-    this._buildGrid(this.shadowRoot.getElementById("quick"), QUICK_ROWS.flat());
-    KEY_ROWS.flat().forEach(([label, key]) => {
-      const b = document.createElement("button");
-      b.textContent = label;
-      b.onclick = () => this._send("keyboard.key", key);
-      this.shadowRoot.getElementById("keys").appendChild(b);
-    });
+    this._buildActions(this.shadowRoot.getElementById("grid"), MOUSE_ACTIONS);
+    this._buildActions(this.shadowRoot.getElementById("keys"), KEY_ROWS.flat());
+    this._buildActions(this.shadowRoot.getElementById("quick"), QUICK_ROWS.flat());
 
     this.shadowRoot.getElementById("sendText").onclick = () => {
       const input = this.shadowRoot.getElementById("text");
       const text = input.value;
       if (!text) return;
-      this._send("keyboard.type", text);
+      this._send("keyboard_type", { text });
       input.value = "";
     };
 
     this._attachPad();
   }
 
-  _buildGrid(container, items) {
-    items.forEach(([label, spec]) => {
-      const [cmd, params = ""] = spec.split("|");
+  _buildActions(container, items) {
+    items.forEach(([label, service, data]) => {
       const b = document.createElement("button");
       b.textContent = label;
-      b.onclick = () => this._send(cmd, params);
+      b.onclick = () => this._send(service, data);
       container.appendChild(b);
     });
   }
 
-  // 触摸板：单指相对移动 + 轻点左键，双指上下滚轮，滚轮事件直通
   _attachPad() {
     const pad = this._pad;
+
     pad.addEventListener("pointerdown", (ev) => {
       if (!this._online()) return;
       pad.setPointerCapture(ev.pointerId);
       this._active.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-      this._down = { t: Date.now(), x: ev.clientX, y: ev.clientY, moved: 0 };
+      this._down = { t: Date.now(), moved: 0 };
     });
 
     pad.addEventListener("pointermove", (ev) => {
@@ -188,7 +213,7 @@ class HaWindowsPanel extends HTMLElement {
         const steps = Math.trunc(this._moveBuffer.dy / 26);
         if (steps !== 0) {
           this._moveBuffer.dy -= steps * 26;
-          this._send("mouse.scroll", String(-steps));
+          this._send("mouse_scroll", { delta: -steps });
         }
         return;
       }
@@ -199,71 +224,96 @@ class HaWindowsPanel extends HTMLElement {
     });
 
     const end = (ev) => {
-      const had = this._active.delete(ev.pointerId);
-      if (!had) return;
+      if (!this._active.delete(ev.pointerId)) return;
       if (this._active.size === 0 && this._down) {
         const quick = Date.now() - this._down.t < TAP_MS && this._down.moved < TAP_PX;
-        if (quick && this._online()) this._send("mouse.click_left", "");
+        if (quick && this._online()) this._send("mouse_click", { button: "left" });
         this._down = null;
       }
     };
     pad.addEventListener("pointerup", end);
     pad.addEventListener("pointercancel", end);
-    pad.addEventListener("wheel", (ev) => {
-      if (!this._online()) return;
-      ev.preventDefault();
-      this._send("mouse.scroll", ev.deltaY < 0 ? "1" : "-1");
-    }, { passive: false });
+
+    pad.addEventListener(
+      "wheel",
+      (ev) => {
+        if (!this._online()) return;
+        ev.preventDefault();
+        this._send("mouse_scroll", { delta: ev.deltaY < 0 ? 1 : -1 });
+      },
+      { passive: false }
+    );
   }
 
   _flushMove() {
-    const now = Date.now();
-    const wait = Math.max(0, MOVE_INTERVAL - (now - this._lastMoveSent));
-    const timer = setTimeout(() => {
+    const wait = Math.max(0, MOVE_INTERVAL - (Date.now() - this._lastMoveSent));
+    if (this._moveTimer) clearTimeout(this._moveTimer);
+    this._moveTimer = setTimeout(() => {
       const { dx, dy } = this._moveBuffer;
       this._moveBuffer = { dx: 0, dy: 0 };
       this._lastMoveSent = Date.now();
-      if (dx || dy) this._send("mouse.move_relative", `${Math.round(dx)},${Math.round(dy)}`);
+      if (dx || dy) {
+        this._send("mouse_move_relative", { dx: Math.round(dx), dy: Math.round(dy) });
+      }
     }, wait);
-    if (this._moveTimer) clearTimeout(this._moveTimer);
-    this._moveTimer = timer;
   }
 
-  // ------------------------------------------------------------------ 数据
+  // ----------------------------------------------------- 设备与状态（面板自己算）
 
-  async _load() {
-    try {
-      this._devices = await this._hass.connection.sendMessagePromise({
-        type: "ha_windows/devices",
-      });
-    } catch (err) {
-      this._devices = [];
-      this._showError(`读取设备失败：${err?.message || err}`);
-    }
-    if (!this._devices.length) {
-      this._badge.textContent = "未配置设备";
-      this._badge.className = "badge off";
-      this._err.textContent = "请先在「设置 → 设备与服务」里添加 ha_windows 集成。";
-      this._setEnabled(false);
-      return;
-    }
-    this._current = this._devices[0].device_id;
-    this._renderTabs();
-    this._applyState();
+  /** 从 hass.entities / hass.devices / hass.states 推导设备清单。 */
+  _scan() {
+    const entities = this._hass?.entities || {};
+    const devices = this._hass?.devices || {};
+    const groups = new Map();
 
-    // 面板停留在前台时每 20 秒刷新一次在线状态
-    this._poller = setInterval(() => this._refresh(), 20000);
+    for (const [entityId, entry] of Object.entries(entities)) {
+      if (entry.platform !== "ha_windows" || !entry.device_id) continue;
+      const group =
+        groups.get(entry.device_id) || {
+          device_id: entry.device_id,
+          target: null,
+          name: "",
+          online: false,
+          lastSeen: null,
+        };
+
+      const state = this._hass.states[entityId];
+      if (state?.attributes?.device_class === "connectivity") {
+        // 在线传感器：它的状态就是后端 async_refresh() 算出来的结论
+        group.target = entityId;
+        group.online = state.state === "on";
+        group.lastSeen = state.attributes.last_seen ?? null;
+      }
+      if (!group.target) group.target = entityId;
+      groups.set(entry.device_id, group);
+    }
+
+    return [...groups.values()]
+      .map((g) => ({
+        ...g,
+        name:
+          devices[g.device_id]?.name_by_user ||
+          devices[g.device_id]?.name ||
+          g.device_id,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  async _refresh() {
-    try {
-      this._devices = await this._hass.connection.sendMessagePromise({
-        type: "ha_windows/devices",
-      });
-      this._applyState();
-    } catch (_err) {
-      /* 忽略轮询失败 */
+  /** 每次 hass 更新只刷新在线状态，避免整表扫描。 */
+  _syncStates() {
+    let touched = false;
+    for (const dev of this._devices) {
+      const state = this._hass.states[dev.target];
+      if (!state) continue;
+      const online = state.state === "on";
+      const lastSeen = state.attributes?.last_seen ?? null;
+      if (online !== dev.online || lastSeen !== dev.lastSeen) {
+        dev.online = online;
+        dev.lastSeen = lastSeen;
+        touched = true;
+      }
     }
+    if (touched) this._applyState();
   }
 
   _renderTabs() {
@@ -292,14 +342,26 @@ class HaWindowsPanel extends HTMLElement {
   }
 
   _applyState() {
+    this._renderTabs();
+
     const dev = this._device();
-    if (!dev) return;
+    if (!dev) {
+      this._badge.textContent = "未配置设备";
+      this._badge.className = "badge off";
+      this._pad.classList.add("off");
+      this._pad.textContent = "请先在「设置 → 设备与服务」里添加集成";
+      this._err.textContent = "没有找到任何 HomeAssistant桌面助手 实体。";
+      this._setEnabled(false);
+      return;
+    }
+
+    this._err.textContent = "";
     this._badge.textContent = dev.online ? "在线" : "离线";
     this._badge.className = `badge ${dev.online ? "on" : "off"}`;
     this._pad.classList.toggle("off", !dev.online);
     this._pad.textContent = dev.online
       ? "触摸板 · 单指移动 / 轻点左键 / 双指滚动"
-      : "设备离线，最后在线 " + this._timeText(dev.last_seen);
+      : `设备离线，最后在线 ${this._timeText(dev.lastSeen)}`;
     this._setEnabled(dev.online);
   }
 
@@ -326,7 +388,7 @@ class HaWindowsPanel extends HTMLElement {
 
   // ------------------------------------------------------------------ 下发
 
-  async _send(cmd, params = "") {
+  async _send(service, data = {}) {
     const dev = this._device();
     if (!dev) return;
     if (!dev.online) {
@@ -334,19 +396,16 @@ class HaWindowsPanel extends HTMLElement {
       return;
     }
     try {
-      await this._hass.connection.sendMessagePromise({
-        type: "ha_windows/command",
-        device_id: dev.device_id,
-        cmd,
-        params,
+      await this._hass.callService("ha_windows", service, {
+        entity_id: dev.target,
+        ...data,
       });
     } catch (err) {
-      this._showError(`${cmd} 失败：${err?.message || err}`);
+      this._showError(`${service} 失败：${err?.message || err}`);
     }
   }
 
   disconnectedCallback() {
-    if (this._poller) clearInterval(this._poller);
     if (this._moveTimer) clearTimeout(this._moveTimer);
   }
 }
