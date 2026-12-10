@@ -1,7 +1,8 @@
-"""配置流程：选设备 → 自动配对通知实体。
+"""配置流程：只选设备，一切都靠设备反查。
 
 桌面端已经是一个标准 mobile_app 设备，所以这里不需要填 host/token/设备名，
-只需要指定「哪台机器」，以及它的 notify 实体（用于下发命令）。
+也不需要选 notify 实体——命令入口在运行时按 device_id 从实体注册表现查，
+设备改名、实体 ID 重新 slug 化都不会让条目失效。
 """
 
 from __future__ import annotations
@@ -10,14 +11,13 @@ import logging
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
-from homeassistant.core import callback
+from homeassistant.config_entries import ConfigFlow
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 
-from .const import CONF_DEVICE_ID, CONF_NOTIFY_ENTITY, DOMAIN
+from .const import CONF_DEVICE_ID, CONFIG_ENTRY_VERSION, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -28,9 +28,6 @@ DATA_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_DEVICE_ID): selector.DeviceSelector(
             selector.DeviceSelectorConfig(integration="mobile_app")
-        ),
-        vol.Optional(CONF_NOTIFY_ENTITY): selector.EntitySelector(
-            selector.EntitySelectorConfig(domain="notify")
         ),
     }
 )
@@ -61,7 +58,7 @@ def _looks_like_desktop(hass, device_id: str) -> bool:
 class HaWindowsConfigFlow(ConfigFlow, domain=DOMAIN):
     """添加一台 Windows 桌面端。"""
 
-    VERSION = 1
+    VERSION = CONFIG_ENTRY_VERSION
 
     async def async_step_user(self, user_input: dict | None = None) -> FlowResult:
         errors: dict[str, str] = {}
@@ -72,83 +69,30 @@ class HaWindowsConfigFlow(ConfigFlow, domain=DOMAIN):
             if device is None:
                 errors["base"] = "device_not_found"
             else:
-                candidates = _notify_entities(self.hass, device_id)
-                notify_entity = user_input.get(CONF_NOTIFY_ENTITY)
-
-                if notify_entity and notify_entity not in candidates:
-                    errors["base"] = "notify_not_match"
-                elif not candidates:
-                    errors["base"] = "no_notify_entity"
-                elif not notify_entity and len(candidates) == 1:
-                    notify_entity = candidates[0]
-                elif not notify_entity:
-                    # 一台设备有多个通知实体时不能替用户猜
-                    errors["base"] = "notify_required"
-
-                if not errors:
-                    if not _looks_like_desktop(self.hass, device_id):
-                        _LOGGER.warning(
-                            "%s 上没有找到桌面端特征传感器，仍按用户选择添加",
-                            device.name,
-                        )
-                    await self.async_set_unique_id(device_id)
-                    self._abort_if_unique_id_configured()
-                    return self.async_create_entry(
-                        title=device.name_by_user or device.name or device_id,
-                        data={
-                            CONF_DEVICE_ID: device_id,
-                            CONF_NOTIFY_ENTITY: notify_entity,
-                        },
+                # 不阻断：桌面端可能还没连上来，notify 实体晚一点才出现
+                if not _notify_entities(self.hass, device_id):
+                    _LOGGER.info(
+                        "%s 下暂时没有 notify 实体，等桌面端完成注册后会自动接上",
+                        device.name,
+                    )
+                elif not _looks_like_desktop(self.hass, device_id):
+                    _LOGGER.warning(
+                        "%s 上没有找到桌面端特征传感器，仍按用户选择添加",
+                        device.name,
                     )
 
-        schema = self.add_suggested_values_to_schema(
-            DATA_SCHEMA, user_input
-        ) if user_input else DATA_SCHEMA
+                await self.async_set_unique_id(device_id)
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(
+                    title=device.name_by_user or device.name or device_id,
+                    data={CONF_DEVICE_ID: device_id},
+                )
+
+        schema = DATA_SCHEMA
+        if user_input:
+            schema = self.add_suggested_values_to_schema(DATA_SCHEMA, user_input)
         return self.async_show_form(
             step_id="user",
-            data_schema=schema,
-            errors=errors,
-        )
-
-    @staticmethod
-    @callback
-    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
-        return HaWindowsOptionsFlow()
-
-
-class HaWindowsOptionsFlow(OptionsFlow):
-    """只允许改通知实体（换了设备名/重新注册后 slug 会变）。"""
-
-    async def async_step_init(self, user_input: dict | None = None) -> FlowResult:
-        errors: dict[str, str] = {}
-        device_id = self.config_entry.data[CONF_DEVICE_ID]
-
-        if user_input is not None:
-            notify_entity = user_input.get(CONF_NOTIFY_ENTITY)
-            candidates = _notify_entities(self.hass, device_id)
-            if notify_entity and notify_entity not in candidates:
-                errors["base"] = "notify_not_match"
-            else:
-                data = {**self.config_entry.data, CONF_NOTIFY_ENTITY: notify_entity}
-                self.hass.config_entries.async_update_entry(
-                    self.config_entry, data=data
-                )
-                return self.async_create_entry(title="", data={})
-
-        schema = vol.Schema(
-            {
-                vol.Required(
-                    CONF_NOTIFY_ENTITY,
-                    default=self.config_entry.data.get(CONF_NOTIFY_ENTITY),
-                ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain="notify")
-                ),
-            }
-        )
-        if user_input:
-            schema = self.add_suggested_values_to_schema(schema, user_input)
-        return self.async_show_form(
-            step_id="init",
             data_schema=schema,
             errors=errors,
         )

@@ -1,10 +1,11 @@
-"""ha_windows：把 HomeAssistant 桌面端（Windows）的操作能力暴露成 HA 原生服务。
+"""ha_windows：把 HomeAssistant 桌面端（Windows）的操作能力暴露成 HA 原生实体。
 
 本集成不做设备接入——桌面端自己就是一个标准 mobile_app 设备（传感器、notify 实体、
-事件上行都由它负责）。这里只补两件事：
+事件上行都由它负责）。这里只补三件事：
 
-1. 操作 API：44 条命令 → 原生服务 + 按钮实体，参数校验交给 HA；
-2. 在线判定：notify 对离线设备照样返回成功，所以发命令前必须由这里拦住。
+1. 命令按钮：常用操作一键下发，走桌面端自己的 notify 实体；
+2. 在线判定：notify 对离线设备照样返回成功，所以发命令前必须由这里拦住；
+3. 卡片托管：五张遥控卡片随集成发布并自动注册资源。
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from .const import (
     CARD_URL,
     CONF_DEVICE_ID,
     CONF_NOTIFY_ENTITY,
+    CONFIG_ENTRY_VERSION,
     DOMAIN,
     PLATFORMS,
 )
@@ -49,26 +51,39 @@ async def _async_setup_once(hass: HomeAssistant) -> None:
     await _async_register_frontend(hass)
 
 
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """1.x 条目把 notify 实体写死在 data 里，升级时丢掉它。"""
+    if entry.version >= CONFIG_ENTRY_VERSION:
+        return True
+
+    if entry.version == 1:
+        data = {
+            key: value
+            for key, value in entry.data.items()
+            if key != CONF_NOTIFY_ENTITY
+        }
+        hass.config_entries.async_update_entry(
+            entry, data=data, version=CONFIG_ENTRY_VERSION
+        )
+        _LOGGER.info("%s 的条目已迁移到 v%d：改为运行时解析 notify 实体",
+                     entry.title, CONFIG_ENTRY_VERSION)
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await _async_setup_once(hass)
-    # 面板可能在上一次「删掉全部条目」时被摘掉，这里按条目补回（内部有标志位，不会重复注册 JS）
+    # 卡片资源可能在集成重载后需要补注册（内部有标志位，不会重复注入 JS）
     await _async_register_frontend(hass)
     registry: DeviceRegistry = hass.data[DOMAIN]
 
-    device = WindowsDevice(
-        hass,
-        entry.entry_id,
-        entry.data[CONF_DEVICE_ID],
-        entry.data[CONF_NOTIFY_ENTITY],
-    )
+    device = WindowsDevice(hass, entry.entry_id, entry.data[CONF_DEVICE_ID])
     registry.async_add(device)
     await registry.async_start()
 
-    if hass.states.get(device.notify_entity) is None:
-        _LOGGER.warning(
-            "%s 的通知实体 %s 当前不存在，命令会一直提示离线",
+    if device.notify_entity is None:
+        _LOGGER.info(
+            "%s 下还没有 notify 实体，命令暂时发不出去；桌面端注册后会自动接上",
             device.name,
-            device.notify_entity,
         )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

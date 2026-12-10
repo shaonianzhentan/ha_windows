@@ -48,6 +48,7 @@ class WindowsOnlineSensor(HaWindowsEntity, BinarySensorEntity):
         last_seen = self.device.last_seen
         return {
             "last_seen": last_seen.isoformat() if last_seen else None,
-            "notify_entity": self.device.notify_entity,
+            # 运行时解析出来的命令入口，设备改名后会跟着变
+            "notify_entity": self.device.notify_entity or "",
             "device_id": self.device.device_id,
         }

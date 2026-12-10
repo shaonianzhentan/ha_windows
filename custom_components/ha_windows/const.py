@@ -4,9 +4,13 @@ from datetime import timedelta
 
 DOMAIN = "ha_windows"
 
-# 配置项：一个条目 = 一台 Windows 桌面端
+# 配置项：一个条目 = 一台 Windows 桌面端，只存设备 ID
 CONF_DEVICE_ID = "device_id"
+
+# 历史遗留：1.x 的条目把 notify 实体写死在 data 里，设备改名后实体 ID 一变就失效。
+# 现在改为运行时按 device_id 从实体注册表解析，这个键只在迁移旧条目时用到。
 CONF_NOTIFY_ENTITY = "notify_entity"
+CONFIG_ENTRY_VERSION = 2
 
 # 平台清单：只有按钮和在线二进制传感器，传感器类实体全部由桌面端自己注册
 PLATFORMS = ["button", "binary_sensor"]

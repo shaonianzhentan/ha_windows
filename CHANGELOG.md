@@ -2,6 +2,24 @@
 
 按时间倒序，最新在最上面。
 
+## 2026-12-10 18:20 配置条目只存 device_id，notify 实体改为运行时解析（2026.12.10.9）
+
+**原因（用户）**：安装条目时为什么不只选设备、让插件自己读通知实体？设备名称一改，实体 ID 跟着变，写死的实体 ID 就废了。
+
+**改动**：
+- `device.py`：`WindowsDevice.__init__` 去掉 `notify_entity` 参数；新增 `notify_entity` 属性，每次访问时按 `device_id` 从实体注册表现查该设备下 `domain="notify"` 的实体，多个时优先 `platform="mobile_app"`，仍多个则取实体 ID 最小者并打 debug。`async_send` 改为先解析再校验实体是否存在，两条报错分开（无实体 / 实体不可用）。
+- `config_flow.py`：schema 只剩设备选择，`VERSION = 2`；设备下暂时没有 notify 实体只记 info 不阻断（桌面端可能后连）；删除 `HaWindowsOptionsFlow`（再没有需要手动维护的字段）。
+- `__init__.py`：新增 `async_migrate_entry`，把 v1 条目 data 里的 `notify_entity` 丢掉并升级到 v2；创建 `WindowsDevice` 改为三参。
+- `const.py`：新增 `CONFIG_ENTRY_VERSION = 2`，`CONF_NOTIFY_ENTITY` 降级为「仅迁移用」。
+- `binary_sensor.py`：`notify_entity` 属性无实体时返回空串。
+- `strings.json`、`translations/en.json`、`translations/zh-Hans.json`：删掉 notify 相关的 3 个错误 key 和整个 options 段，文案改为「只选设备」。
+
+**边界**：设备本身被删除后重建会产生新的 `device_id`，条目仍会失效——这种情况需要删掉条目重加，属于 HA 设备注册表的固有语义，不是本条改动引入的。
+
+**验证**：7 个 py 文件 `py_compile` 通过，3 个 json 解析通过；全仓库已无 `data[CONF_NOTIFY_ENTITY]` 读取点，`CONF_NOTIFY_ENTITY` 只剩迁移分支引用。
+
+**备份**：上一个提交 `92e95e0` 可回滚。
+
 ## 2026-12-10 17:55 补 brand 图标与 logo（2026.12.10.8）
 
 **原因（用户）**：组件需要生成 brand 图标和 logo。

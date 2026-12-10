@@ -4,35 +4,17 @@
         "step": {
             "user": {
                 "title": "Add Windows desktop",
-                "description": "Pick the desktop device registered through the Home Assistant desktop app, then its notify entity (used to deliver commands).",
+                "description": "Just pick the device. The command channel is resolved from the device at runtime, so renaming it or changing entity IDs never breaks the entry.",
                 "data": {
-                    "device_id": "Device",
-                    "notify_entity": "Notify entity"
+                    "device_id": "Device"
                 }
             }
         },
         "error": {
-            "device_not_found": "Device not found",
-            "no_notify_entity": "This device has no notify entity yet. Open the desktop app and finish registration first.",
-            "notify_required": "This device has multiple notify entities, please pick one",
-            "notify_not_match": "The selected notify entity does not belong to this device"
+            "device_not_found": "Device not found"
         },
         "abort": {
             "already_configured": "This device is already configured"
-        }
-    },
-    "options": {
-        "step": {
-            "init": {
-                "title": "Windows desktop options",
-                "description": "Update the notify entity, e.g. after renaming the device.",
-                "data": {
-                    "notify_entity": "Notify entity"
-                }
-            }
-        },
-        "error": {
-            "notify_not_match": "The selected notify entity does not belong to this device"
         }
     }
 }
