@@ -2,6 +2,21 @@
 
 按时间倒序，最新在最上面。
 
+## 2026-12-10 17:35 TV 遥控卡也并入托管，客户端与 TV 仓库的卡片目录全空（2026.12.10.7）
+
+**原因（用户）**：TV 端的也搞过来。
+
+**改动（本仓库）**：
+- 从 `HomeAssistantTV/docs/tv-remote-card/` 拷入 `tv-remote-card.js` → `frontend/`，README → `docs/cards/tv-remote-card.md`；`customElements.define` 同样加 `customElements.get()` 守卫。
+- `const.py` 的 `CARD_FILES` 增加 `tv-remote-card.js`（五张卡统一注册，URL `/ha_windows/tv-remote-card.js`）。
+- README 卡片表增加 TV 行（`entity_id`、`repeat_ms`），版本行升到 `2026.12.10.7`。
+
+**改动（客户端仓库 `D:\code\aliyun\HomeAssistant`）**：删除 `HomeAssistantTV/docs/tv-remote-card/`（js + README）；TV 的 csproj/README 里此前没有引用这两份文件，无需改引用。
+
+**验证**：`node --check tv-remote-card.js` 通过；五个卡片文件的静态路径与大小核对通过。
+
+**备份**：文件在客户端仓库 `7c22655` 之前的提交里；本仓库上一提交 `e69003d` 可回滚。
+
 ## 2026-12-10 17:05 四张卡片迁入本仓库托管，客户端仓库移除；删掉自造面板（2026.12.10.6）
 
 **原因（用户）**：客户端仓库的卡片都由这个插件管理，那边移除掉。此前助手另写了一套侧栏面板，实际是 `desktop-rtc-card` / `desktop-remote-card` 的阉割重造，还违背了卡片「离线只提示不禁用」的既定口径。

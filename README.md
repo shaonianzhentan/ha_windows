@@ -8,13 +8,13 @@
 
 > 需要配套的 Windows 桌面端（HomeAssistantDesktop）。桌面端本身是一个标准 mobile_app 设备，
 > 传感器、通知实体、命令接收、事件上行都由它负责；本集成不新增任何服务，只提供
-> 「四张前端卡片托管 + 命令按钮 + 在线传感器」，卡片和按钮都直接走桌面端自己的 notify 实体。
+> 「五张前端卡片托管 + 命令按钮 + 在线传感器」，卡片和按钮都直接走桌面端自己的 notify 实体。
 
 ## 它做什么 / 不做什么
 
-**做**：托管客户端的四张卡片（随集成发布、自动注册资源）、一台设备 12 个命令按钮、一个在线传感器，并把「设备在不在线」显式化，让自动化能提前拦住发不出去的命令。
+**做**：托管客户端与 TV 端的五张卡片（随集成发布、自动注册资源）、一台设备 12 个命令按钮、一个在线传感器，并把「设备在不在线」显式化，让自动化能提前拦住发不出去的命令。
 
-**不做**：不接入设备、不注册传感器、不建自己的媒体播放器/相机实体、**也不注册任何 ha_windows 服务**、**不自己造遥控界面**。遥控界面的唯一出处就是那四张卡片，本集成只负责把它们的 js 托管好，用户不需要手动拷 `config/www`、也不需要去「资源」里加一条。命令一律用 HA 原生的 `notify.send_message` 发。
+**不做**：不接入设备、不注册传感器、不建自己的媒体播放器/相机实体、**也不注册任何 ha_windows 服务**、**不自己造遥控界面**。遥控界面的唯一出处就是那五张卡片，本集成只负责把它们的 js 托管好，用户不需要手动拷 `config/www`、也不需要去「资源」里加一条。命令一律用 HA 原生的 `notify.send_message` 发。
 
 ## 安装
 
@@ -32,13 +32,13 @@
 
 添加完会自动出现：
 
-- **四张卡片的前端资源**（`/ha_windows/desktop-*.js`），仪表盘里直接 `type: custom:desktop-rtc-card` 就能用，见下一节
+- **五张卡片的前端资源**（`/ha_windows/desktop-*.js`、`/ha_windows/tv-remote-card.js`），仪表盘里直接 `type: custom:desktop-rtc-card` 就能用，见下一节
 - 设备下的 12 个按钮：锁屏 / 解锁 / 熄屏 / 亮屏 / 静音 / 播放暂停 / 上一曲 / 下一曲 / 休眠 / 重启 / 关机 / 上报锁屏状态
 - 一个「在线」二进制传感器（`device_class: connectivity`）
 
 设备改名或重新注册后 `notify` 实体 ID 会变，在集成的「选项」里改一下即可。
 
-## 四张卡片
+## 五张卡片
 
 卡片源码在本仓库 `custom_components/ha_windows/frontend/`，说明见 `docs/cards/`。资源由集成自动注册，**不需要**手动拷文件或加资源条目。
 
@@ -48,6 +48,7 @@
 | `custom:desktop-remote-card` | 无线键鼠（无画面），最省流量 | `entity_id`、`speed`、`start_enabled` |
 | `custom:desktop-camera-card` | 摄像头画面 | `entity_id`、`auto_start`、`prefer` |
 | `custom:desktop-stream-card` | 老的监控卡（能力已并入 rtc，保留给旧仪表盘） | `entity_id`、`prefer` |
+| `custom:tv-remote-card` | Android TV 遥控：方向键长按连发、触控板轻点确定 / 双击返回 | `entity_id`、`repeat_ms` |
 
 ```yaml
 type: custom:desktop-rtc-card
@@ -126,7 +127,7 @@ condition:
 
 ## 版本
 
-当前 `2026.12.10.6`，对应桌面端 1.4.x 的命令集（`HomeAssistantDesktop/docs/commands.md`）。
+当前 `2026.12.10.7`，对应桌面端 1.4.x 的命令集（`HomeAssistantDesktop/docs/commands.md`）。
 
 ## 如果这个项目对你有帮助，请我喝杯<del style="font-size: 14px;">咖啡</del>奶茶吧😘
 |支付宝|微信|
