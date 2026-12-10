@@ -14,7 +14,7 @@
 
 **做**：托管客户端与 TV 端的五张卡片（随集成发布、自动注册资源）、一台设备 12 个命令按钮、一个在线传感器，并把「设备在不在线」显式化，让自动化能提前拦住发不出去的命令。
 
-**不做**：不接入设备、不注册传感器、不建自己的媒体播放器/相机实体、**也不注册任何 ha_windows 服务**、**不自己造遥控界面**。遥控界面的唯一出处就是那五张卡片，本集成只负责把它们的 js 托管好，用户不需要手动拷 `config/www`、也不需要去「资源」里加一条。命令一律用 HA 原生的 `notify.send_message` 发。
+**不做**：不接入设备、不注册传感器、不建相机实体、**也不注册任何 ha_windows 服务**、**不自己造遥控界面**。遥控界面的唯一出处就是那五张卡片，本集成只负责把它们的 js 托管好，用户不需要手动拷 `config/www`、也不需要去「资源」里加一条。命令一律用 HA 原生的 `notify.send_message` 发。
 
 ## 安装
 
@@ -33,7 +33,7 @@
 添加完会自动出现：
 
 - **五张卡片的前端资源**（`/ha_windows/desktop-*.js`、`/ha_windows/tv-remote-card.js`），仪表盘里直接 `type: custom:desktop-rtc-card` 就能用，见下一节
-- 1 个媒体播放器：`media_player.*_mei_ti`——音量、当前活动窗口标题、屏幕开关都在一张卡上
+- 1 个媒体播放器：`media_player.*_mei_ti`——音量、当前活动窗口标题、应用锁屏开关都在一张卡上
 - 4 个控制实体：音量数字实体、应用锁屏开关、系统锁屏开关、屏幕开关
 - 设备下的 12 个按钮：锁屏 / 解锁 / 熄屏 / 亮屏 / 静音 / 播放暂停 / 上一曲 / 下一曲 / 休眠 / 重启 / 关机 / 上报锁屏状态
 - 一个「在线」二进制传感器（`device_class: connectivity`）
@@ -48,13 +48,13 @@
 
 | 实体 | 状态来源（桌面端传感器） | 写操作（命令） |
 | --- | --- | --- |
-| `media_player.*_mei_ti` 媒体 | 音量 + 活动窗口 + 显示器 + 会话状态合成 | `audio.volume_set` / `volume_up/down`、`screen.on` / `screen.off` |
+| `media_player.*_mei_ti` 媒体 | 音量 + 活动窗口 + 应用锁屏合成 | `audio.volume_set` / `volume_up/down`、`lock.lock` / `lock.unlock` |
 | `number.*_yin_liang` 音量 0–100 | `系统音量`（`desktop_audio`）的 state | `audio.volume_set` |
 | `switch.*_ying_yong_suo_ping` 应用锁屏 | `会话状态` 属性 `is_custom_locked`（自绘全屏锁） | `lock.lock` / `lock.unlock` |
 | `switch.*_xi_tong_suo_ping` 系统锁屏 | `会话状态` 属性 `is_locked`（Win+L 那种） | 只能 `screen.windows_lock`，**不能远程解** |
 | `switch.*_ping_mu` 屏幕 | `显示器`（`desktop_display`）== `on` | `screen.on` / `screen.off` |
 
-**媒体播放器映射关系**：`volume_level` = 系统音量 ÷ 100，`media_title` = 当前活动窗口标题，开关（`turn_on` / `turn_off`）= 屏幕亮灭；状态 `off`（屏幕灭）/ `idle`（锁屏中，系统锁屏或应用锁屏都算）/ `on`（其他）。状态用 `on` 而不是 `playing`——桌面端没有真实的播放状态上报，标成播放会和实际不符。
+**媒体播放器映射关系**：`volume_level` = 系统音量 ÷ 100，`media_title` = 当前活动窗口标题（应用锁屏时为空），开关（`turn_on` / `turn_off`）= 应用锁屏的解除/上锁；状态 `off`（应用锁屏生效）/ `on`（其余）。状态用 `on` 而不是 `playing`——桌面端没有真实的播放状态上报，标成播放会和实际不符。
 
 **两把锁为什么必须分开**：`lock.lock` / `lock.unlock` 解的是自绘的那层全屏锁，`screen.windows_lock` 走的是 `WindowsAPI.LockWorkStation()`。系统锁屏一旦锁上，前面只剩 Windows 登录界面，任何命令都进不来，要解锁只能在机器前输凭据——所以系统锁屏开关只能开、关了会直接报错提示。想让「锁了还能远程解」，用应用锁屏。
 
