@@ -22,6 +22,8 @@
 2. 或者手动把 `custom_components/ha_windows` 拷到 HA 的 `config/custom_components/`
 3. 重启后在「设置 → 设备与服务 → 添加集成」里搜 `ha_windows`
 
+图标和 logo 放在 `custom_components/ha_windows/brand/`（`icon.png` 256、`icon@2x.png` 512、`logo.png` 1024×256、`logo@2x.png` 2048×512），这是 HA 2026.3 起支持的自定义集成本地图路径，不再往仓库根放旧式图标。注意 brand 只在 HA 启动时扫描，换图后必须重启 HA，重载集成不生效。
+
 ## 添加设备
 
 一个条目 = 一台电脑：

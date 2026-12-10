@@ -2,6 +2,21 @@
 
 按时间倒序，最新在最上面。时间为提交时间。
 
+## 2026-12-10 19:40 只留最新 HA 的 brand 路径，删掉旧版兼容图标（2026.12.10.16）
+
+**原因（用户）**：不用兼容旧版，直接适配最新 HA。
+
+**改动**：
+- 删除仓库根的 `brand/icon.png`、`brand/logo.png`、`icon.png`、`logo.png`（这四份是为旧 HACS / 旧 HA 兼容留的）。
+- 品牌图只保留 `custom_components/ha_windows/brand/`：`icon.png` 256、`icon@2x.png` 512、`logo.png` 1024×256、`logo@2x.png` 2048×512，尺寸符合官方要求（icon 256/512，logo 短边 128–256、@2x 256–512）。
+- `hacs.json`：`homeassistant` 最低版本 `2024.7.0` → `2026.3.0`（本地 `brand/` 目录从 2026.3 起才被 HA 识别）。
+- README 安装章节补一段 brand 路径与「换图必须重启 HA」的说明。
+- 版本 `2026.12.10.15` → `2026.12.10.16`。
+
+**验证**：`git ls-files` 中图标只剩 `custom_components/ha_windows/brand/` 四个文件。
+
+**备份**：上一个提交 `c519e83` 可回滚。
+
 ## 2026-12-10 19:28 锁命令归位 screen.* / system.lock，状态改由实体属性透传（2026.12.10.15）
 
 **原因（用户）**：锁屏命令统一成 `screen.lock` / `screen.unlock` / `screen.set_password`；`lock.status` 不要了，锁状态放进实体属性；插件只管控制，数据一律来自设备。
