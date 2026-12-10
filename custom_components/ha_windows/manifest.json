@@ -1,7 +1,7 @@
 {
     "domain": "ha_windows",
-    "name": "家庭助理 Windows",
-    "version": "2026.12.10.1",
+    "name": "HomeAssistant桌面助手",
+    "version": "2026.12.10.2",
     "config_flow": true,
     "documentation": "https://github.com/shaonianzhentan/ha_windows",
     "issue_tracker": "https://github.com/shaonianzhentan/ha_windows/issues",

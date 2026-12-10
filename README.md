@@ -1,4 +1,4 @@
-# 家庭助理 Windows
+# HomeAssistant桌面助手
 
 在 Home Assistant 里遥控一台 Windows 电脑：鼠标、键盘、屏幕、锁屏、音量、电源、应用、媒体、语音、剪贴板。
 

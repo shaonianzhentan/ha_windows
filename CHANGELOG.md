@@ -2,6 +2,16 @@
 
 按时间倒序，最新在最上面。
 
+## 2026-12-10 14:55 显示名改为 HomeAssistant桌面助手（2026.12.10.2）
+
+**原因（用户）**：组件名称要叫「HomeAssistant桌面助手」，不用「家庭助理 Windows」。
+
+**改动**：`manifest.json` 的 `name`、`hacs.json` 的 `name`、`translations/en.json` / `translations/zh-Hans.json` / `strings.json` 的 `title`、`README.md` 标题，全部统一为 `HomeAssistant桌面助手`。集成域名 `ha_windows` 保持不变（服务名 `ha_windows.*`、前端路径 `/ha_windows/`、websocket 命令都挂在域名上，改名会全体连带）。
+
+**验证**：全仓库 grep 已无「家庭助理」字样；JSON 全部可解析。
+
+**备份**：上一提交 `9eac534` 可回滚。
+
 ## 2026-12-10 14:40 按桌面端现有逻辑重建整个集成（2026.12.10.1）
 
 **原因（用户）**：之前的功能全部删除，一切以现有逻辑为主——旧 exe 那套（websocket 上报、云音乐播放器、相机、磁贴、cmd 走私）与现在的 HomeAssistantDesktop 完全无关，留着只会让组件和客户端各说各话。
