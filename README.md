@@ -7,13 +7,14 @@
 ![visit](https://visitor-badge.laobi.icu/badge?page_id=shaonianzhentan.ha_windows&left_text=visit)
 
 > 需要配套的 Windows 桌面端（HomeAssistantDesktop）。桌面端本身是一个标准 mobile_app 设备，
-> 传感器、通知实体、事件上行都由它负责；本集成只负责「把操作变成 HA 服务和实体」。
+> 传感器、通知实体、命令接收、事件上行都由它负责；本集成不新增任何服务，只提供
+> 「侧栏遥控面板 + 命令按钮 + 在线传感器」这三样，命令直接走桌面端自己的 notify 实体。
 
 ## 它做什么 / 不做什么
 
-**做**：把桌面端的 44 条命令包装成 34 个 HA 原生服务（带参数校验和中文说明），再生成 12 个按钮实体和一个在线传感器，并自动加一个侧栏遥控面板。
+**做**：自动生成一个侧栏遥控面板、一台设备 12 个命令按钮、一个在线传感器，并把「设备在不在线」显式化，让面板和自动化能提前拦住发不出去的命令。
 
-**不做**：不接入设备、不注册传感器、不建自己的媒体播放器/相机实体。那些能力桌面端自己已经在 HA 里注册好了，重复建只会撞名。
+**不做**：不接入设备、不注册传感器、不建自己的媒体播放器/相机实体、**也不注册任何 ha_windows 服务**。那些能力桌面端自己已经在 HA 里注册好了，重复建只会撞名；命令一律用 HA 原生的 `notify.send_message` 发。
 
 ## 安装
 
@@ -43,7 +44,7 @@ HA 的 `notify` 对离线设备**照样返回成功**，消息会静默丢失。
 
 > 该设备下任意实体在最近 3 分钟内更新过 → 在线
 
-离线时：实体变灰（`unavailable`）、按钮点不动、面板禁用、服务调用直接报错（`设备当前不在线，命令 xxx 未发送`），不会假装发送成功。自动化里可以用「在线」传感器做前置条件：
+离线时：面板全部禁用并显示最后在线时间，按钮点了直接报错，不会假装发送成功。自动化里可以用「在线」传感器做前置条件：
 
 ```yaml
 condition:
@@ -52,35 +53,39 @@ condition:
     state: "on"
 ```
 
-## 服务
+## 怎么发命令
 
-34 个服务，全部需要指定 `entity_id`（选该设备下任意一个 ha_windows 实体即可）。
-
-| 组 | 服务 |
-| --- | --- |
-| 鼠标 | `mouse_move` `mouse_move_relative` `mouse_click` `mouse_dblclick` `mouse_scroll` `mouse_down` `mouse_up` |
-| 键盘 | `keyboard_type` `keyboard_key` `keyboard_hotkey` |
-| 屏幕 | `screen_off` `screen_on` `screen_lock` `windows_lock` |
-| 锁屏 | `lock_lock` `lock_unlock` `lock_status` `lock_set_password` |
-| 音量 | `volume_set` `volume_up` `volume_down` `volume_mute` |
-| 电源 | `system_shutdown` `system_restart` `system_sleep` |
-| 应用 | `app_launch` `app_open_url` `app_window_focus` |
-| 媒体 | `media_play_pause` `media_next` `media_prev` |
-| 语音 | `tts_speak` `tts_stop` |
-| 剪贴板 | `clipboard_set` |
-
-示例——把窗口切到前台并输入一段文字：
+没有自定义服务，直接用 HA 原生的 `notify.send_message`：`message` 是命令名，`title` 是参数（逗号分隔），目标填该设备配对的 notify 实体。
 
 ```yaml
-- service: ha_windows.app_window_focus
+- service: notify.send_message
+  target:
+    entity_id: notify.mobile_app_gong_si_dian_nao
   data:
-    entity_id: binary_sensor.gong_si_dian_nao_zai_xian
-    title: 记事本
-- service: ha_windows.keyboard_type
-  data:
-    entity_id: binary_sensor.gong_si_dian_nao_zai_xian
-    text: "你好，世界"
+    message: keyboard.type
+    title: "你好，世界"
 ```
+
+常用命令（完整 44 条见桌面端的 `docs/commands.md`）：
+
+| 组 | 命令（message） | 参数（title） |
+| --- | --- | --- |
+| 鼠标 | `mouse.move` / `mouse.move_relative` | `x,y` / `dx,dy` |
+| 鼠标 | `mouse.click_left` `mouse.click_right` `mouse.click_middle` | 可带 `x,y`，空则点当前位置 |
+| 鼠标 | `mouse.scroll` | 格数，正数向上 |
+| 键盘 | `keyboard.type` | 直接给文本 |
+| 键盘 | `keyboard.key` | `enter` `esc` `tab` `win` `up` `down` `left` `right` |
+| 键盘 | `keyboard.hotkey` | `ctrl,alt,delete` 这样用逗号连 |
+| 屏幕 | `screen.off` `screen.on` `screen.lock` `screen.windows_lock` | 无 |
+| 锁屏 | `lock.lock` `lock.unlock` `lock.status` | 无；`lock.set_password` 参数就是新密码 |
+| 音量 | `audio.volume_set` | 0–100；另有 `audio.volume_up` `audio.volume_down` `audio.mute`（`true`/`false`） |
+| 电源 | `system.sleep` `system.restart` `system.shutdown` | 无 |
+| 应用 | `app.launch` / `app.open_url` / `app.window_focus` | 路径 / 网址 / 窗口标题 |
+| 媒体 | `media.play_pause` `media.next` `media.prev` | 无 |
+| 语音 | `tts.speak` / `tts.stop` | 要念的文本 / 无 |
+| 剪贴板 | `clipboard.set` | 要写入的文本 |
+
+面板和按钮内部就是这么发的，等价于你在自动化里手写一条 `notify.send_message`。
 
 ## 尚未支持（需要客户端配合）
 
@@ -93,7 +98,7 @@ condition:
 
 ## 版本
 
-当前 `2026.12.10.1`，对应桌面端 1.4.x 的命令集（`HomeAssistantDesktop/docs/commands.md`）。
+当前 `2026.12.10.5`，对应桌面端 1.4.x 的命令集（`HomeAssistantDesktop/docs/commands.md`）。
 
 ## 如果这个项目对你有帮助，请我喝杯<del style="font-size: 14px;">咖啡</del>奶茶吧😘
 |支付宝|微信|

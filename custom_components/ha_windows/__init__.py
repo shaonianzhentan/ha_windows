@@ -28,7 +28,6 @@ from .const import (
     PLATFORMS,
 )
 from .device import DeviceRegistry, WindowsDevice
-from .services import async_register_services
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -52,7 +51,6 @@ async def _async_setup_once(hass: HomeAssistant) -> None:
         return
 
     hass.data[DOMAIN] = DeviceRegistry(hass)
-    async_register_services(hass)
     await _async_register_frontend(hass)
 
 

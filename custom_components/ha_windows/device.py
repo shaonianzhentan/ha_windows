@@ -16,7 +16,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from .const import DOMAIN, ONLINE_WINDOW
+from .const import ONLINE_WINDOW
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -172,19 +172,3 @@ class DeviceRegistry:
         if self._remove_interval is not None:
             self._remove_interval()
             self._remove_interval = None
-
-
-def resolve_device(hass: HomeAssistant, entity_id: str | None) -> WindowsDevice:
-    """由任意一个本集成实体反查它所属的设备。"""
-    if not entity_id:
-        raise HomeAssistantError("请选择一个 ha_windows 实体来指定目标设备")
-
-    registry = er.async_get(hass)
-    entry = registry.async_get(entity_id)
-    registry_data: DeviceRegistry | None = hass.data.get(DOMAIN)
-    if entry is not None and entry.device_id and registry_data is not None:
-        device = registry_data.get(entry.device_id)
-        if device is not None:
-            return device
-
-    raise HomeAssistantError(f"{entity_id} 不属于任何已配置的 Windows 设备")

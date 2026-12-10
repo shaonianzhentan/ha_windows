@@ -2,6 +2,22 @@
 
 按时间倒序，最新在最上面。
 
+## 2026-12-10 16:10 删掉全部 34 个自定义服务，命令直接走 notify（2026.12.10.5）
+
+**原因（用户）**：服务是多余的一层，直接删。
+
+**核查依据**：HA 2024 之后的 `mobile_app/notify.py`，客户端只要建好了本地推送通道（本桌面端就是用 `mobile_app/push_notification_channel` 建的长连接），notify 会直接 `push_channel.async_send_notification()` 走这条 websocket 下发，没有 HTTP POST；而且通道不存在时会直接抛 `HomeAssistantError`。所以最初「离线也静默成功」的理由已经不成立了，服务层剩下的只是参数便利。
+
+**改动**：
+- 删除 `services.py`、`services.yaml`，`__init__.py` 不再注册任何服务；`device.py` 删掉不再使用的 `resolve_device()`。
+- 面板改为 `notify.send_message(entity_id=配对的 notify 实体, message=命令名, title=参数串)`，命令名和参数格式与 `commands.md` 一字不差。
+- 按钮实体本来就走 `device.async_send()`，不受影响，功能不变。
+- 面板读取在线传感器上的 `notify_entity` 属性拿目标实体，前端不硬编码任何实体 ID。
+
+**验证**：`python -m py_compile` 7 个文件通过、`node --check` 通过；全仓库已无 `async_register_services` / `resolve_device` / `ha_windows.*` 服务调用残留。
+
+**备份**：上一提交 `1900ab1` 可回滚（服务层完整保留在那个提交里）。
+
 ## 2026-12-10 15:25 前端注册拆成三步独立标志位，多条目不再重复注册（2026.12.10.4）
 
 **原因（用户）**：添加多个条目时，JS 会不会被重复注册。
