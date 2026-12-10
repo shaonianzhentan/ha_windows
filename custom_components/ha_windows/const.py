@@ -17,10 +17,15 @@ ONLINE_WINDOW = timedelta(minutes=3)
 # 在线状态复查周期
 ONLINE_CHECK_INTERVAL = timedelta(seconds=30)
 
-# 前端资源：JS 与侧栏面板
-PANEL_URL_PATH = "ha_windows"
-PANEL_JS_FILENAME = "ha-windows-panel.js"
-PANEL_JS_URL = f"/{DOMAIN}/{PANEL_JS_FILENAME}"
-PANEL_ELEMENT = "ha-windows-panel"
-PANEL_TITLE = "Windows 遥控"
-PANEL_ICON = "mdi:monitor-dashboard"
+# 前端资源：客户端仓库里那四张卡片的唯一出处就在这里，集成负责托管与自动注册，
+# 用户不需要手动拷 www、也不需要手动加资源。卡片代码改动必须在本仓库进行。
+CARD_FILES: tuple[str, ...] = (
+    "desktop-rtc-card.js",     # 远控卡片：P2P 优先 + HA 中转兜底
+    "desktop-camera-card.js",  # 摄像头卡片
+    "desktop-remote-card.js",  # 无线键鼠卡片（无画面）
+    "desktop-stream-card.js",  # 老的监控卡（能力已并入 rtc，保留兼容）
+)
+
+# 加载顺序有讲究：rtc 与 camera 共用 desktop_rtc_signal / desktop_stream_frame 事件，
+# 先注册 rtc，再用 stream 卡兜旧仪表盘配置
+CARD_URL = f"/{DOMAIN}/{{filename}}"

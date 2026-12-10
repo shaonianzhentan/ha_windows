@@ -8,13 +8,13 @@
 
 > 需要配套的 Windows 桌面端（HomeAssistantDesktop）。桌面端本身是一个标准 mobile_app 设备，
 > 传感器、通知实体、命令接收、事件上行都由它负责；本集成不新增任何服务，只提供
-> 「侧栏遥控面板 + 命令按钮 + 在线传感器」这三样，命令直接走桌面端自己的 notify 实体。
+> 「四张前端卡片托管 + 命令按钮 + 在线传感器」，卡片和按钮都直接走桌面端自己的 notify 实体。
 
 ## 它做什么 / 不做什么
 
-**做**：自动生成一个侧栏遥控面板、一台设备 12 个命令按钮、一个在线传感器，并把「设备在不在线」显式化，让面板和自动化能提前拦住发不出去的命令。
+**做**：托管客户端的四张卡片（随集成发布、自动注册资源）、一台设备 12 个命令按钮、一个在线传感器，并把「设备在不在线」显式化，让自动化能提前拦住发不出去的命令。
 
-**不做**：不接入设备、不注册传感器、不建自己的媒体播放器/相机实体、**也不注册任何 ha_windows 服务**。那些能力桌面端自己已经在 HA 里注册好了，重复建只会撞名；命令一律用 HA 原生的 `notify.send_message` 发。
+**不做**：不接入设备、不注册传感器、不建自己的媒体播放器/相机实体、**也不注册任何 ha_windows 服务**、**不自己造遥控界面**。遥控界面的唯一出处就是那四张卡片，本集成只负责把它们的 js 托管好，用户不需要手动拷 `config/www`、也不需要去「资源」里加一条。命令一律用 HA 原生的 `notify.send_message` 发。
 
 ## 安装
 
@@ -32,11 +32,37 @@
 
 添加完会自动出现：
 
-- 侧栏「**Windows 遥控**」：触摸板 + 鼠标键 + 方向键 + 常用操作，一台电脑一张页签
+- **四张卡片的前端资源**（`/ha_windows/desktop-*.js`），仪表盘里直接 `type: custom:desktop-rtc-card` 就能用，见下一节
 - 设备下的 12 个按钮：锁屏 / 解锁 / 熄屏 / 亮屏 / 静音 / 播放暂停 / 上一曲 / 下一曲 / 休眠 / 重启 / 关机 / 上报锁屏状态
 - 一个「在线」二进制传感器（`device_class: connectivity`）
 
 设备改名或重新注册后 `notify` 实体 ID 会变，在集成的「选项」里改一下即可。
+
+## 四张卡片
+
+卡片源码在本仓库 `custom_components/ha_windows/frontend/`，说明见 `docs/cards/`。资源由集成自动注册，**不需要**手动拷文件或加资源条目。
+
+| 卡片 | 用途 | 关键配置 |
+| --- | --- | --- |
+| `custom:desktop-rtc-card` | 远控主力：P2P 画面 + 全功能键鼠（手势、惯性、物理键盘映射、多屏） | `entity_id`、`prefer: auto\|relay`、`input_mode`、`sensitivity`、`ice_servers` |
+| `custom:desktop-remote-card` | 无线键鼠（无画面），最省流量 | `entity_id`、`speed`、`start_enabled` |
+| `custom:desktop-camera-card` | 摄像头画面 | `entity_id`、`auto_start`、`prefer` |
+| `custom:desktop-stream-card` | 老的监控卡（能力已并入 rtc，保留给旧仪表盘） | `entity_id`、`prefer` |
+
+```yaml
+type: custom:desktop-rtc-card
+entity_id: notify.mobile_app_gong_si_dian_nao
+prefer: auto
+input_mode: auto
+```
+
+几个不能省的前提：
+
+- `entity_id` 填那台设备的 notify 实体，卡片靠它反查 device 做多机串台过滤
+- rtc / camera 卡依赖 `fire_event` 和「订阅非内置事件」，HA 用户和桌面端长期令牌都必须是**管理员**
+- 建议把 `desktop_rtc_signal`、`desktop_stream_frame` 两个事件加进 `recorder.exclude.event_types`，否则数据库会被信令和推流帧灌满
+
+如果之前手动把 `desktop-*.js` 拷进过 `config/www` 并在「资源」里加过，升级到本版本后**要把那些旧资源和旧文件删掉**：卡片已加 `customElements` 守卫不会报错，但同名的会以先加载的那份为准，容易出现「改了没生效」。
 
 ## 在线判定
 
@@ -44,7 +70,9 @@ HA 的 `notify` 对离线设备**照样返回成功**，消息会静默丢失。
 
 > 该设备下任意实体在最近 3 分钟内更新过 → 在线
 
-离线时：面板全部禁用并显示最后在线时间，按钮点了直接报错，不会假装发送成功。自动化里可以用「在线」传感器做前置条件：
+离线时：按钮点了直接报错，不会假装发送成功。卡片里各有一份自己的判定（同 device 任一实体 **120 秒**内更新过即在线），并且按客户端的既定口径**只提示不禁用**——心跳停更不等于连不上，远控按钮永不置灰。
+
+自动化里可以用「在线」传感器做前置条件：
 
 ```yaml
 condition:
@@ -85,7 +113,7 @@ condition:
 | 语音 | `tts.speak` / `tts.stop` | 要念的文本 / 无 |
 | 剪贴板 | `clipboard.set` | 要写入的文本 |
 
-面板和按钮内部就是这么发的，等价于你在自动化里手写一条 `notify.send_message`。
+卡片和按钮内部就是这么发的，等价于你在自动化里手写一条 `notify.send_message`。
 
 ## 尚未支持（需要客户端配合）
 
@@ -98,7 +126,7 @@ condition:
 
 ## 版本
 
-当前 `2026.12.10.5`，对应桌面端 1.4.x 的命令集（`HomeAssistantDesktop/docs/commands.md`）。
+当前 `2026.12.10.6`，对应桌面端 1.4.x 的命令集（`HomeAssistantDesktop/docs/commands.md`）。
 
 ## 如果这个项目对你有帮助，请我喝杯<del style="font-size: 14px;">咖啡</del>奶茶吧😘
 |支付宝|微信|

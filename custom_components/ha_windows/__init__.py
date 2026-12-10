@@ -16,15 +16,11 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .const import (
+    CARD_FILES,
+    CARD_URL,
     CONF_DEVICE_ID,
     CONF_NOTIFY_ENTITY,
     DOMAIN,
-    PANEL_ELEMENT,
-    PANEL_ICON,
-    PANEL_JS_FILENAME,
-    PANEL_JS_URL,
-    PANEL_TITLE,
-    PANEL_URL_PATH,
     PLATFORMS,
 )
 from .device import DeviceRegistry, WindowsDevice
@@ -33,7 +29,6 @@ _LOGGER = logging.getLogger(__name__)
 
 STATIC_FLAG = f"{DOMAIN}_static_ready"
 JS_FLAG = f"{DOMAIN}_js_ready"
-PANEL_FLAG = f"{DOMAIN}_panel_ready"
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -99,19 +94,13 @@ async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> Non
 
 
 async def _async_register_frontend(hass: HomeAssistant) -> None:
-    """自动注册卡片 JS 和侧栏面板，用户不需要手动加资源或加卡片。
+    """把托管在本集成里的四张卡片注册成前端资源。
 
-    三步各自带标志位，多个配置条目、条目增删重载都只会真正执行一次：
-    静态路径一次、注入到 index.html 的 extra_js_url 一次、侧栏面板一次。
+    卡片 JS 随集成一起发布，路径由集成自己提供：用户不需要再手动把 js 拷进
+    config/www、也不需要去「资源」里加一条，升级集成时卡片跟着一起升级，
+    不会出现「组件更新了、www 里还是旧卡片」的错位。
+    标志位保证多个条目、条目反复重载都只注册一次。
     """
-    if hass.data.get(PANEL_FLAG):
-        return
-
-    js_path = Path(__file__).parent / "frontend" / PANEL_JS_FILENAME
-    if not js_path.is_file():
-        _LOGGER.error("前端资源缺失：%s", js_path)
-        return
-
     try:
         from homeassistant.components import frontend
         from homeassistant.components.http import StaticPathConfig
@@ -119,50 +108,28 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
         _LOGGER.warning("前端组件不可用，跳过卡片注册")
         return
 
+    frontend_dir = Path(__file__).parent / "frontend"
+    configs: list = []
+    urls: list[str] = []
+    for filename in CARD_FILES:
+        path = frontend_dir / filename
+        if not path.is_file():
+            _LOGGER.error("卡片资源缺失：%s", path)
+            continue
+        url = CARD_URL.format(filename=filename)
+        configs.append(StaticPathConfig(url, str(path), False))
+        urls.append(url)
+
+    if not urls:
+        return
+
     if not hass.data.get(STATIC_FLAG):
-        await hass.http.async_register_static_paths(
-            [StaticPathConfig(PANEL_JS_URL, str(js_path), False)]
-        )
+        await hass.http.async_register_static_paths(configs)
         hass.data[STATIC_FLAG] = True
 
     if not hass.data.get(JS_FLAG):
-        frontend.add_extra_js_url(hass, PANEL_JS_URL)
+        for url in urls:
+            frontend.add_extra_js_url(hass, url)
         hass.data[JS_FLAG] = True
 
-    try:
-        frontend.async_register_built_in_panel(
-            hass,
-            component_name="custom",
-            sidebar_title=PANEL_TITLE,
-            sidebar_icon=PANEL_ICON,
-            frontend_url_path=PANEL_URL_PATH,
-            config={
-                "_panel_custom": {
-                    "name": PANEL_ELEMENT,
-                    "module_url": PANEL_JS_URL,
-                }
-            },
-            require_admin=False,
-        )
-    except Exception as err:  # noqa: BLE001 - 面板已存在时忽略即可
-        _LOGGER.debug("侧栏面板已存在，跳过注册：%s", err)
-    hass.data[PANEL_FLAG] = True
-    _LOGGER.debug("已注册侧栏面板 %s（%s）", PANEL_URL_PATH, PANEL_JS_URL)
-
-
-async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """最后一个条目被删除时，把侧栏面板一起摘掉。"""
-    registry: DeviceRegistry | None = hass.data.get(DOMAIN)
-    if registry is not None and registry.devices:
-        return
-
-    if not hass.data.get(PANEL_FLAG):
-        return
-
-    from homeassistant.components import frontend
-
-    try:
-        frontend.async_remove_panel(hass, PANEL_URL_PATH)
-    except Exception as err:  # noqa: BLE001 - 面板已不存在时无需处理
-        _LOGGER.debug("移除面板失败（可忽略）：%s", err)
-    hass.data[PANEL_FLAG] = False
+    _LOGGER.debug("已托管卡片资源：%s", ", ".join(urls))

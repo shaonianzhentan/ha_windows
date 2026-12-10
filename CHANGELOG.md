@@ -2,6 +2,24 @@
 
 按时间倒序，最新在最上面。
 
+## 2026-12-10 17:05 四张卡片迁入本仓库托管，客户端仓库移除；删掉自造面板（2026.12.10.6）
+
+**原因（用户）**：客户端仓库的卡片都由这个插件管理，那边移除掉。此前助手另写了一套侧栏面板，实际是 `desktop-rtc-card` / `desktop-remote-card` 的阉割重造，还违背了卡片「离线只提示不禁用」的既定口径。
+
+**改动（本仓库）**：
+- 从 `HomeAssistantDesktop/docs/` 拷入四张卡：`desktop-rtc-card.js`、`desktop-camera-card.js`、`desktop-remote-card.js`、`desktop-stream-card.js` → `custom_components/ha_windows/frontend/`，行为一字未改；对应 README 放到 `docs/cards/`。
+- 四张卡的 `customElements.define` 加 `customElements.get()` 守卫，避免与 `config/www` 里残留的旧资源同时加载时抛「已定义」。
+- `const.py`：删 `PANEL_*` 常量，新增 `CARD_FILES` 与 `CARD_URL`（`/ha_windows/{filename}`）。
+- `__init__.py`：`_async_register_frontend` 改为循环注册四条静态路径 + 四条 `add_extra_js_url`，`STATIC_FLAG` / `JS_FLAG` 保证只执行一次；删除侧栏面板注册与 `async_remove_entry`。
+- 删除 `frontend/ha-windows-panel.js`（自造面板，能力已被 rtc/remote 卡覆盖）。
+- README：新增「四张卡片」章节（含卡片配置项、管理员权限、recorder 排除建议、旧资源清理提示），版本行升到 `2026.12.10.6`。
+
+**改动（客户端仓库 `D:\code\aliyun\HomeAssistant`）**：删除 `HomeAssistantDesktop/docs/desktop-{rtc,camera,remote,stream}-card/` 四个目录（js + README 已迁出），根 CHANGELOG 追加记录。TV 的 `tv-remote-card` 属 TV 仓库、本次未动。
+
+**验证**：`node --check` 四张卡通过、`python -m py_compile` 七个 py 通过、manifest 版本读出 `2026.12.10.6`。
+
+**备份**：卡片原始文件仍在 `1900ab1` 之前的客户端仓库历史里；本仓库上一个提交 `2cab363` 可回滚。
+
 ## 2026-12-10 16:10 删掉全部 34 个自定义服务，命令直接走 notify（2026.12.10.5）
 
 **原因（用户）**：服务是多余的一层，直接删。
