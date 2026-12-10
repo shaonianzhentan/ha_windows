@@ -1,0 +1,38 @@
+{
+    "title": "家庭助理 Windows",
+    "config": {
+        "step": {
+            "user": {
+                "title": "添加 Windows 桌面端",
+                "description": "选择通过 HomeAssistant 桌面端注册的设备，再确认它的通知实体（命令就是发送到这里）。",
+                "data": {
+                    "device_id": "设备",
+                    "notify_entity": "通知实体"
+                }
+            }
+        },
+        "error": {
+            "device_not_found": "找不到该设备",
+            "no_notify_entity": "这台设备还没有通知实体，请先在桌面端完成注册",
+            "notify_required": "这台设备有多个通知实体，请手动选择一个",
+            "notify_not_match": "所选的通知实体不属于这台设备"
+        },
+        "abort": {
+            "already_configured": "这台设备已经添加过了"
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Windows 桌面端选项",
+                "description": "设备改名或重新注册后，通知实体的 ID 会变，在这里更新。",
+                "data": {
+                    "notify_entity": "通知实体"
+                }
+            }
+        },
+        "error": {
+            "notify_not_match": "所选的通知实体不属于这台设备"
+        }
+    }
+}

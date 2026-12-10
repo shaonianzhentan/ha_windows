@@ -1,12 +1,22 @@
 {
     "domain": "ha_windows",
-    "name": "\u5BB6\u5EAD\u52A9\u7406Windows\u5E94\u7528",
-    "version": "2023.8.8",
+    "name": "家庭助理 Windows",
+    "version": "2026.12.10.1",
     "config_flow": true,
     "documentation": "https://github.com/shaonianzhentan/ha_windows",
+    "issue_tracker": "https://github.com/shaonianzhentan/ha_windows/issues",
+    "dependencies": [
+        "http",
+        "websocket_api",
+        "frontend"
+    ],
+    "after_dependencies": [
+        "mobile_app"
+    ],
     "requirements": [],
     "codeowners": [
         "@shaonianzhentan"
     ],
-    "iot_class": "cloud_polling"
+    "iot_class": "local_push",
+    "integration_type": "device"
 }

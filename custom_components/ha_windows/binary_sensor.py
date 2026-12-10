@@ -1,49 +1,53 @@
-from homeassistant.components.binary_sensor import BinarySensorEntity
-from homeassistant.const import CONF_NAME
-from .manifest import manifest, get_device_info
+"""在线状态传感器：把"设备在不在线"显式化，方便自动化做前置条件。"""
+
+from __future__ import annotations
+
+from homeassistant.components.binary_sensor import (
+    BinarySensorDeviceClass,
+    BinarySensorEntity,
+)
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .const import DOMAIN
+from .device import WindowsDevice
+from .entity import HaWindowsEntity
+
 
 async def async_setup_entry(
-    hass,
-    entry,
-    async_add_entities,
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
 ) -> None:
-    async_add_entities([
-      LockScreenBinarySensor(hass, entry)
-    ], True)
+    device: WindowsDevice = hass.data[DOMAIN].get(entry.data["device_id"])
+    if device is None:
+        return
+    async_add_entities([WindowsOnlineSensor(device)], update_before_add=False)
 
-class WindowsBinarySensor(BinarySensorEntity):
 
-    def __init__(self, hass, entry, name):
-        super().__init__()
-        self.hass = hass
-        config = entry.data
-        self.dev_id = config.get('dev_id')
-        self.dev_name = config.get(CONF_NAME)
-        self._attr_unique_id = f"{entry.entry_id}{name}"
-        self._attr_name = f"{self.dev_name}{name}"
-        self._attr_should_poll = False
+class WindowsOnlineSensor(HaWindowsEntity, BinarySensorEntity):
+    """该设备下任一实体在判定窗口内更新过，即视为在线。"""
+
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+
+    def __init__(self, device: WindowsDevice) -> None:
+        super().__init__(device, "online", "在线", "mdi:check-network-outline")
 
     @property
-    def device_info(self):
-        return get_device_info(self.dev_id, self.dev_name)
+    def is_on(self) -> bool:
+        return self.device.online
 
     @property
-    def windows_device(self):
-      return self.hass.data[manifest.domain].device[self.dev_id]
+    def available(self) -> bool:
+        # 在线传感器自己永远可用，否则离线时连它的状态都读不到
+        return True
 
-class LockScreenBinarySensor(WindowsBinarySensor):
-
-  def __init__(self, hass, entry):
-    super().__init__(hass, entry, '锁屏状态')
-    self.windows_device.append(self)
-
-  def windows_event(self, dev_id, msg_type, msg_data):
-    if dev_id == self.dev_id:
-        if msg_type == 'system_event':
-            if msg_data == '屏幕锁定':
-                self._attr_is_on = True
-                self._attr_icon = 'mdi:monitor-lock'
-            elif msg_data == '屏幕解锁':
-                self._attr_is_on = False                
-                self._attr_icon = 'mdi:monitor-dashboard'
-            self.schedule_update_ha_state()
+    @property
+    def extra_state_attributes(self) -> dict:
+        last_seen = self.device.last_seen
+        return {
+            "last_seen": last_seen.isoformat() if last_seen else None,
+            "notify_entity": self.device.notify_entity,
+            "device_id": self.device.device_id,
+        }

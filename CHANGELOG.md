@@ -1,0 +1,27 @@
+# 改动记录
+
+按时间倒序，最新在最上面。
+
+## 2026-12-10 14:40 按桌面端现有逻辑重建整个集成（2026.12.10.1）
+
+**原因（用户）**：之前的功能全部删除，一切以现有逻辑为主——旧 exe 那套（websocket 上报、云音乐播放器、相机、磁贴、cmd 走私）与现在的 HomeAssistantDesktop 完全无关，留着只会让组件和客户端各说各话。
+
+**删除**：`ha_windows.py`（websocket `ha_windows_server` + `bus.fire` 下行）、`media_player.py`（云音乐播放器）、`camera.py`、`sensor.py`（事件/键盘传感器）、`number.py`、`text.py`、`manifest.py`，以及 `services.yaml` 里 `cmd/start/shutdown/tts/update_tile/clear_tile/mouse_click(click=…)` 等旧服务。
+
+**新模型**：一个条目 = 一台桌面端，字段只有 `device_id` + `notify_entity`；`config_flow` 直接选设备（按 mobile_app 过滤）并自动配对通知实体，不再手填 `dev_id`。下行统一走 `notify.send_message`（`message` = 命令名，`title` = 参数），与桌面端 `NotificationService` 既有约定一致，客户端零改动。
+
+**新增文件**：
+- `device.py`：设备运行期对象，负责在线判定（该设备下任意实体 3 分钟内更新过 = 在线）与命令下发（离线直接抛 `HomeAssistantError`，因为 notify 对离线设备照样返回成功）
+- `services.py`：34 个服务（覆盖桌面端 44 条命令，点击/双击三键合并为 `button` 字段）
+- `entity.py`、`button.py`（12 个按钮）、`binary_sensor.py`（在线传感器）
+- `websocket_api.py`：`ha_windows/devices`、`ha_windows/command`，供前端面板使用
+- `frontend/ha-windows-panel.js`：侧栏面板（触摸板 + 鼠标键 + 方向键 + 常用操作 + 文本输入）
+- `translations/zh-Hans.json`
+
+**自动注册**：`__init__.py` 里注册静态资源 + `add_extra_js_url` + `async_register_built_in_panel`，用户不需要手动加资源或加卡片。
+
+**不暴露的能力**：截屏、屏幕分辨率、系统信息、鼠标坐标、窗口列表、剪贴板读取——客户端目前没有合法上行通道（`screenshot_result` 不是 mobile_app 合法类型，会被 HA 丢弃），等回传统一到 `fire_event` 再补。
+
+**验证**：`python -m py_compile` 全部通过；`services.yaml` 与 `services.py` 服务名一一对应（34 / 34，无缺失无多余）；JSON/YAML 解析通过；旧 API（`hass.components`、`from .manifest import`）已无残留。
+
+**备份**：旧实现完整保留在 `main` 分支，需要对比或回滚直接 `git checkout main`。

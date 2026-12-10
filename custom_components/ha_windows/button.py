@@ -1,84 +1,66 @@
-from homeassistant.components.button import ButtonEntity, ButtonDeviceClass
-from homeassistant.const import CONF_NAME
-from .manifest import manifest, get_device_info
-from urllib.parse import quote
+"""操作按钮实体：一台设备一组，点一下就走命令通道下发。"""
+
+from __future__ import annotations
+
+import logging
+
+from homeassistant.components.button import ButtonEntity
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .const import DOMAIN
+from .device import WindowsDevice
+from .entity import HaWindowsEntity
+
+_LOGGER = logging.getLogger(__name__)
+
+# (key, 名称, 图标, 命令, 参数)
+BUTTONS: list[tuple[str, str, str, str, str]] = [
+    ("lock_lock", "锁屏", "mdi:lock", "lock.lock", ""),
+    ("lock_unlock", "解锁", "mdi:lock-open-variant", "lock.unlock", ""),
+    ("screen_off", "熄屏", "mdi:monitor-off", "screen.off", ""),
+    ("screen_on", "亮屏", "mdi:monitor-eye", "screen.on", ""),
+    ("volume_mute", "静音", "mdi:volume-mute", "audio.mute", "true"),
+    ("media_play_pause", "播放暂停", "mdi:play-pause", "media.play_pause", ""),
+    ("media_prev", "上一曲", "mdi:skip-previous", "media.prev", ""),
+    ("media_next", "下一曲", "mdi:skip-next", "media.next", ""),
+    ("system_sleep", "休眠", "mdi:sleep", "system.sleep", ""),
+    ("system_restart", "重启", "mdi:restart", "system.restart", ""),
+    ("system_shutdown", "关机", "mdi:power", "system.shutdown", ""),
+    ("lock_status", "上报锁屏状态", "mdi:sync", "lock.status", ""),
+]
+
 
 async def async_setup_entry(
-    hass,
-    entry,
-    async_add_entities,
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
 ) -> None:
-    async_add_entities([
-      ScreenshotButton(hass, entry),
-      CameraButton(hass, entry),
-      ShutdownButton(hass, entry),
-      LockButton(hass, entry),
-      MonitorOffButton(hass, entry)
-    ], True)
+    device: WindowsDevice = hass.data[DOMAIN].get(entry.data["device_id"])
+    if device is None:
+        return
+    async_add_entities(
+        [WindowsCommandButton(device, *spec) for spec in BUTTONS],
+        update_before_add=False,
+    )
 
-class WindowsButton(ButtonEntity):
 
-    def __init__(self, hass, entry, name):
-        super().__init__()
-        self.hass = hass
-        config = entry.data
-        self.dev_id = config.get('dev_id')
-        self.dev_name = config.get(CONF_NAME)
-        self._attr_unique_id = f"{entry.entry_id}{name}"
-        self._attr_name = f"{self.dev_name}{name}"
+class WindowsCommandButton(HaWindowsEntity, ButtonEntity):
+    """一条固定命令对应一个按钮。"""
 
-    @property
-    def device_info(self):
-        return get_device_info(self.dev_id, self.dev_name)
+    def __init__(
+        self,
+        device: WindowsDevice,
+        key: str,
+        name: str,
+        icon: str,
+        cmd: str,
+        params: str,
+    ) -> None:
+        super().__init__(device, key, name, icon)
+        self._cmd = cmd
+        self._params = params
 
-    @property
-    def windows_device(self):
-      return self.hass.data[manifest.domain].device[self.dev_id]
-
-    def call_windows(self, type, data = ''):
-        self.hass.bus.fire(manifest.domain, { 'dev_id': self.dev_id, 'type': type, 'data': data })
-
-class ScreenshotButton(WindowsButton):
-
-  def __init__(self, hass, entry):
-        super().__init__(hass, entry, '屏幕')
-        self._attr_icon = 'mdi:monitor-screenshot'
-
-  async def async_press(self) -> None:
-      self.call_windows('screenshot')
-
-class CameraButton(WindowsButton):
-
-  def __init__(self, hass, entry):
-        super().__init__(hass, entry, '拍照')
-        self._attr_icon = 'mdi:camera'
-
-  async def async_press(self) -> None:
-      self.call_windows('camera')
-
-class ShutdownButton(WindowsButton):
-
-  def __init__(self, hass, entry):
-        super().__init__(hass, entry, '关机')
-        self._attr_icon = 'mdi:power'
-
-  async def async_press(self) -> None:
-      self.call_windows('shutdown')
-
-class LockButton(WindowsButton):
-
-  def __init__(self, hass, entry):
-        super().__init__(hass, entry, '锁屏')
-        self._attr_icon = 'mdi:monitor-lock'
-
-  async def async_press(self) -> None:
-      self.call_windows('system_lock')
-
-class MonitorOffButton(WindowsButton):
-
-  def __init__(self, hass, entry):
-        super().__init__(hass, entry, '熄屏')
-        self._attr_icon = 'mdi:monitor-off'
-
-  async def async_press(self) -> None:
-      self.call_windows('monitorpower', False)
+    async def async_press(self) -> None:
+        await self.device.async_send(self._cmd, self._params)

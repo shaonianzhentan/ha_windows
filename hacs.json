@@ -1,8 +1,6 @@
 {
-    "name": "家庭助理Windows应用",
+    "name": "家庭助理 Windows",
     "country": "CN",
     "render_readme": true,
-    "domains": [
-        "media_player"
-    ]
+    "homeassistant": "2024.7.0"
 }

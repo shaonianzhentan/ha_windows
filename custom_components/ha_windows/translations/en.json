@@ -1,17 +1,38 @@
 {
-    "title": "家庭助理Windows应用",
+    "title": "Home Assistant Windows",
     "config": {
-        "abort": {
-            "single_instance_allowed": "仅允许单个配置"
-        },
         "step": {
             "user": {
-                "description": "必须先安装云音乐插件：https://github.com/shaonianzhentan/ha_cloud_music",
+                "title": "Add Windows desktop",
+                "description": "Pick the desktop device registered through the Home Assistant desktop app, then its notify entity (used to deliver commands).",
                 "data": {
-                    "name": "设备名称",
-                    "dev_id": "设备ID"
+                    "device_id": "Device",
+                    "notify_entity": "Notify entity"
                 }
             }
+        },
+        "error": {
+            "device_not_found": "Device not found",
+            "no_notify_entity": "This device has no notify entity yet. Open the desktop app and finish registration first.",
+            "notify_required": "This device has multiple notify entities, please pick one",
+            "notify_not_match": "The selected notify entity does not belong to this device"
+        },
+        "abort": {
+            "already_configured": "This device is already configured"
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Windows desktop options",
+                "description": "Update the notify entity, e.g. after renaming the device.",
+                "data": {
+                    "notify_entity": "Notify entity"
+                }
+            }
+        },
+        "error": {
+            "notify_not_match": "The selected notify entity does not belong to this device"
         }
     }
 }

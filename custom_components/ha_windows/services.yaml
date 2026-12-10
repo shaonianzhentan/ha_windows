@@ -1,238 +1,569 @@
-update_tile:
-  name: Update Tile
-  description: 更新磁贴
+# 桌面端命令 → HA 原生服务。
+# 命令名与参数格式的唯一来源：HomeAssistantDesktop/docs/commands.md
+# 参数在集成内部拼成逗号分隔字符串，走 notify.send_message 的 title 字段下发。
+
+# ---------------------------------------------------------------- 通用字段锚点
+mouse_move:
+  name: 鼠标移动
+  description: 移动到屏幕绝对坐标
   fields:
     entity_id:
-      name: Entity ID
-      description: Windows设备
+      name: 设备
+      description: 选该设备下任意一个 ha_windows 实体即可
       required: true
       selector:
         entity:
           integration: ha_windows
-          domain: media_player
-    from:
-      name: From
-      description: 来源
+    x:
+      name: X
       required: true
-      example: "from"
+      example: 960
       selector:
-        text:
-    subject:
-      name: Subject
-      description: 主题
+        number:
+          min: 0
+          max: 7680
+          step: 1
+          mode: box
+    y:
+      name: Y
       required: true
-      example: "subject"
+      example: 540
       selector:
-        text:
-    body:
-      name: Body
-      description: 正文
-      required: true
-      example: "body"
-      selector:
-        text:
-clear_tile:
-  name: Clear Tile
-  description: 清除磁贴
+        number:
+          min: 0
+          max: 4320
+          step: 1
+          mode: box
+
+mouse_move_relative:
+  name: 鼠标相对移动
+  description: 按像素给位移，触摸板拖拽用这个
   fields:
     entity_id:
-      name: Entity ID
-      description: Windows设备
+      name: 设备
       required: true
       selector:
         entity:
           integration: ha_windows
-          domain: media_player
-tts:
-  name: TTS
-  description: 文本转语音播报
-  fields:
-    entity_id:
-      name: Entity ID
-      description: Windows设备
+    dx:
+      name: 横向位移
       required: true
+      example: 40
       selector:
-        entity:
-          integration: ha_windows
-          domain: media_player
-    text:
-      name: Text
-      description: 文本内容
+        number:
+          min: -4000
+          max: 4000
+          step: 1
+          mode: box
+    dy:
+      name: 纵向位移
       required: true
-      example: "你好啊"
+      example: -20
       selector:
-        text:
-cmd:
-  name: Command
-  description: 使用CMD命令控制Windows电脑
-  fields:
-    entity_id:
-      name: Entity ID
-      description: Windows设备
-      required: true
-      selector:
-        entity:
-          integration: ha_windows
-          domain: media_player
-    text:
-      name: Text
-      description: 命令文本
-      required: true
-      example: "shutdown -s -f -t 600"
-      selector:
-        text:
-keyboard:
-  name: Keyboard
-  description: 发送全局快捷键
-  fields:
-    entity_id:
-      name: Entity ID
-      description: Windows设备
-      required: true
-      selector:
-        entity:
-          integration: ha_windows
-          domain: media_player
-    keys:
-      name: Keys
-      description: 单键、组合键（以+号连接）
-      required: true
-      example: "win+d"
-      selector:
-        text:
+        number:
+          min: -4000
+          max: 4000
+          step: 1
+          mode: box
+
 mouse_click:
-  name: Mouse Click
-  description: 鼠标点击
+  name: 鼠标单击
+  description: 单击指定按键，坐标可以不填（点在当前指针位置）
   fields:
     entity_id:
-      name: Entity ID
-      description: Windows设备
+      name: 设备
       required: true
       selector:
         entity:
           integration: ha_windows
-          domain: media_player
-    click:
-      name: Click
-      description: 左键单击、右键单击、滚轮单击、左键双击、右键双击、滚轮双击
-      required: true
-      example: "right_click"
+    button:
+      name: 按键
+      default: left
       selector:
         select:
           options:
-            - "left_click"
-            - "right_click"
-            - "middle_click"
-            - "left_dblclick"
-            - "right_dblclick"
-            - "middle_dblclick"
-mouse_pos:
-  name: Mouse Position
-  description: 设置鼠标在屏幕上的位置
-  fields:
-    entity_id:
-      name: Entity ID
-      description: Windows设备
-      required: true
-      selector:
-        entity:
-          integration: ha_windows
-          domain: media_player
+            - left
+            - right
+            - middle
     x:
       name: X
-      description: X坐标
-      required: true
-      example: 100
+      required: false
       selector:
         number:
           min: 0
-          max: 2000
+          max: 7680
           step: 1
-          mode: slider
+          mode: box
     y:
       name: Y
-      description: Y坐标
-      required: true
-      example: 100
+      required: false
       selector:
         number:
           min: 0
-          max: 2000
+          max: 4320
           step: 1
-          mode: slider
-mouse_move:
-  name: Mouse Move
-  description: 移动鼠标位置
+          mode: box
+
+mouse_dblclick:
+  name: 鼠标双击
+  description: 双击指定按键，坐标可以不填
   fields:
     entity_id:
-      name: Entity ID
-      description: Windows设备
+      name: 设备
       required: true
       selector:
         entity:
           integration: ha_windows
-          domain: media_player
+    button:
+      name: 按键
+      default: left
+      selector:
+        select:
+          options:
+            - left
+            - right
+            - middle
     x:
       name: X
-      description: X坐标
-      required: true
-      example: 100
+      required: false
       selector:
         number:
-          min: -1000
-          max: 1000
+          min: 0
+          max: 7680
           step: 1
-          mode: slider
+          mode: box
     y:
       name: Y
-      description: Y坐标
-      required: true
-      example: 100
+      required: false
       selector:
         number:
-          min: -1000
-          max: 1000
+          min: 0
+          max: 4320
           step: 1
-          mode: slider
-start:
-  name: Start
-  description: 启动单独的“命令提示符”窗口来运行指定程序或命令
+          mode: box
+
+mouse_scroll:
+  name: 鼠标滚轮
+  description: 正数向上滚，负数向下滚
   fields:
     entity_id:
-      name: Entity ID
-      description: Windows设备
+      name: 设备
       required: true
       selector:
         entity:
           integration: ha_windows
-          domain: media_player
+    delta:
+      name: 滚动量
+      required: true
+      example: 1
+      selector:
+        number:
+          min: -20
+          max: 20
+          step: 1
+          mode: slider
+
+mouse_down:
+  name: 鼠标按下
+  description: 按住不放，配合 mouse_move_relative + mouse_up 实现拖拽
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+    button:
+      name: 按键
+      default: left
+      selector:
+        select:
+          options:
+            - left
+            - right
+            - middle
+
+mouse_up:
+  name: 鼠标抬起
+  description: 松开按住的按键
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+    button:
+      name: 按键
+      default: left
+      selector:
+        select:
+          options:
+            - left
+            - right
+            - middle
+
+# ------------------------------------------------------------------ 键盘
+keyboard_type:
+  name: 输入文本
+  description: 逐字符注入，中文、标点、emoji 都可以
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
     text:
-      name: Text
-      description: 指定程序或命令
+      name: 文本
       required: true
-      example: "https://github.com/shaonianzhentan/ha_windows"
+      example: 你好
       selector:
         text:
-shutdown:
-  name: Shutdown
-  description: 调用关机命令
+
+keyboard_key:
+  name: 按下单键
+  description: 例如 enter / esc / tab / win / f5
   fields:
     entity_id:
-      name: Entity ID
-      description: Windows设备
+      name: 设备
       required: true
       selector:
         entity:
           integration: ha_windows
-          domain: media_player
-    second:
-      name: Second
-      description: 倒计时多少秒关机
+    key:
+      name: 按键
       required: true
-      example: 60
+      example: enter
+      selector:
+        text:
+
+keyboard_hotkey:
+  name: 发送组合键
+  description: 列表按顺序按下、逆序抬起，例如 [ctrl, c]
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+    keys:
+      name: 按键组合
+      required: true
+      example: '["ctrl", "c"]'
+      selector:
+        object:
+
+# ------------------------------------------------------------------ 屏幕
+screen_off:
+  name: 熄屏
+  description: 关闭显示器
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+
+screen_on:
+  name: 亮屏
+  description: 唤醒显示器
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+
+screen_lock:
+  name: 锁屏
+  description: 已设置锁屏密码时走自绘锁屏，否则走 Windows 原生锁屏
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+
+windows_lock:
+  name: Windows 原生锁屏
+  description: 强制走系统锁屏，不来自绘锁屏
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+
+# ------------------------------------------------------------------ 自绘锁屏
+lock_lock:
+  name: 进入自绘锁屏
+  description: 未设置锁屏密码时无效
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+
+lock_unlock:
+  name: 解除自绘锁屏
+  description: 不校验密码，建议只给自动化使用
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+
+lock_status:
+  name: 上报锁屏状态
+  description: 让桌面端立刻上报一次锁屏状态事件
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+
+lock_set_password:
+  name: 设置锁屏密码
+  description: 整串参数即密码，可以包含逗号
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+    password:
+      name: 新密码
+      required: true
+      selector:
+        text:
+          type: password
+
+# ------------------------------------------------------------------ 音量
+volume_set:
+  name: 设置音量
+  description: 0-100
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+    level:
+      name: 音量
+      required: true
+      example: 30
       selector:
         number:
           min: 0
-          max: 600
+          max: 100
           step: 1
           mode: slider
+
+volume_up:
+  name: 音量加
+  description: 每次 +5
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+
+volume_down:
+  name: 音量减
+  description: 每次 -5
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+
+volume_mute:
+  name: 静音开关
+  description: true 静音，false 取消静音
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+    mute:
+      name: 静音
+      required: true
+      default: true
+      selector:
+        boolean:
+
+# ------------------------------------------------------------------ 电源
+system_shutdown:
+  name: 关机
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+
+system_restart:
+  name: 重启
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+
+system_sleep:
+  name: 休眠
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+
+# ------------------------------------------------------------------ 应用
+app_launch:
+  name: 启动程序
+  description: 传程序路径或可执行命令
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+    path:
+      name: 路径
+      required: true
+      example: notepad.exe
+      selector:
+        text:
+
+app_open_url:
+  name: 打开网址
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+    url:
+      name: 网址
+      required: true
+      example: https://www.home-assistant.io
+      selector:
+        text:
+
+app_window_focus:
+  name: 聚焦窗口
+  description: 按窗口标题匹配并切到前台
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+    title:
+      name: 窗口标题
+      required: true
+      selector:
+        text:
+
+# ------------------------------------------------------------------ 媒体
+media_play_pause:
+  name: 播放 / 暂停
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+
+media_next:
+  name: 下一曲
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+
+media_prev:
+  name: 上一曲
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+
+# ------------------------------------------------------------------ 语音
+tts_speak:
+  name: 语音播报
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+    text:
+      name: 内容
+      required: true
+      example: 吃饭啦
+      selector:
+        text:
+
+tts_stop:
+  name: 停止播报
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+
+# ------------------------------------------------------------------ 剪贴板
+clipboard_set:
+  name: 设置剪贴板
+  description: 只写不读（读取需要客户端回传通道）
+  fields:
+    entity_id:
+      name: 设备
+      required: true
+      selector:
+        entity:
+          integration: ha_windows
+    text:
+      name: 内容
+      required: true
+      selector:
+        text:
