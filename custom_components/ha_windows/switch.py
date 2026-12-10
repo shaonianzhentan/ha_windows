@@ -1,10 +1,10 @@
 """开关类控制：屏幕锁（应用层）、显示器。
 
 只放双向的东西：
-- 屏幕锁 = `screen.lock` 那一层：桌面端自己画的全屏遮盖（应用层），可远程解 → `lock.lock` / `lock.unlock`
+- 屏幕锁 = 桌面端自己画的全屏遮盖（应用层），可远程解 → `screen.lock` / `screen.unlock`
 - 显示器 = `screen.on` / `screen.off`
 
-系统锁（`screen.windows_lock`，Windows 登录锁）是单向动作、锁上就解不回来，
+系统锁（`system.lock`，Windows 登录锁）是单向动作、锁上就解不回来，
 做成开关必然点了没反应，所以它在 `button.py` 里作为一个按钮，不在这里。
 """
 
@@ -49,12 +49,21 @@ class WindowsScreenLockSwitch(BoundEntity, SwitchEntity):
     def is_on(self) -> bool:
         return bool(self.source_attr("session", "is_custom_locked"))
 
+    @property
+    def extra_state_attributes(self) -> dict:
+        # 只透传设备上报的值，插件自己不存任何状态
+        return {
+            "locked": bool(self.source_attr("session", "is_custom_locked")),
+            "system_locked": bool(self.source_attr("session", "is_locked")),
+            "lock_reason": self.source_attr("session", "custom_lock_reason"),
+        }
+
     async def async_turn_on(self, **kwargs) -> None:
         # 没设过锁屏密码时客户端会忽略这条命令，开关会自己弹回去
-        await self.device.async_send("lock.lock")
+        await self.device.async_send("screen.lock")
 
     async def async_turn_off(self, **kwargs) -> None:
-        await self.device.async_send("lock.unlock")
+        await self.device.async_send("screen.unlock")
 
 
 class WindowsDisplaySwitch(BoundEntity, SwitchEntity):

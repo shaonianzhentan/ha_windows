@@ -2,6 +2,26 @@
 
 按时间倒序，最新在最上面。
 
+## 2026-12-10 20:20 锁命令归位 screen.* / system.lock，状态改由实体属性透传（2026.12.10.15）
+
+**原因（用户）**：锁屏命令统一成 `screen.lock` / `screen.unlock` / `screen.set_password`；`lock.status` 不要了，锁状态放进实体属性；插件只管控制，数据一律来自设备。
+
+**改动**：
+- `button.py`：锁屏 → `screen.lock`、解锁 → `screen.unlock`；「上报锁屏状态」按钮删除（12 个按钮）；「锁定系统」命令 `system.lock`、key 改 `system_lock`。
+- `switch.py`：屏幕锁写 `screen.lock` / `screen.unlock`；新增属性 `locked` / `system_locked` / `lock_reason`，全部直读 `desktop_session` 的 `is_custom_locked` / `is_locked` / `custom_lock_reason`，插件不缓存。
+- `media_player.py`：开关改 `screen.lock` / `screen.unlock`，属性补 `lock_reason`。
+- `frontend/desktop-stream-card.js`：不动，它的「锁屏」按钮发的正是 `screen.lock`，现在语义确定（纯应用锁）。
+- `README.md`：命令表 `lock.*` 整族移除，`屏幕（应用锁）` 与 `系统` 分行；补屏幕锁属性说明。
+- 版本 `2026.12.10.14` → `2026.12.10.15`。
+
+**必须同时做**：客户端 `HomeAssistantDesktop/Services/CommandService.cs` 同版本更新，旧客户端不认 `screen.lock` / `system.lock`。
+
+**已知行为**：`screen.lock` 在没设锁屏密码的机器上是静默无效（客户端忽略），开关会弹回；实体属性跟着设备轮询，锁屏后最长滞后约一分钟。
+
+**验证**：`py_compile` 过 button/switch/media_player；`node --check` 过 stream 卡；组件内 grep `lock.lock|lock.unlock|lock.status|lock.set_password|screen.windows_lock` 零残留。
+
+**备份**：上一个提交 `deed9b4` 可回滚。
+
 ## 2026-12-10 19:55 系统锁从 switch 改成 button（2026.12.10.14）
 
 **原因（用户）**：单向的动作不该做成 switch 实体，点回去必然失败。

@@ -3,7 +3,7 @@
 不是真的播放器，而是一个控制面板式的映射：
 - 音量 = 系统音量（`desktop_audio`），拖动发 `audio.volume_set`
 - 标题 = 当前活动窗口（`desktop_active_window`）
-- 开关 = **屏幕锁**（应用层，`lock.lock` / `lock.unlock`），不是系统锁：
+- 开关 = **屏幕锁**（应用层，`screen.lock` / `screen.unlock`），不是系统锁：
   系统锁一锁上，前面只剩 Windows 登录界面，卡片再也点不动，所以开关只挂可远程解的这层
 - 状态 = 屏幕锁生效 → off（锁住）；否则 on
 
@@ -90,6 +90,7 @@ class WindowsMediaPlayer(BoundEntity, MediaPlayerEntity):
         return {
             "screen_locked": self._screen_locked,
             "system_locked": bool(self.source_attr("session", "is_locked")),
+            "lock_reason": self.source_attr("session", "custom_lock_reason"),
             "display_on": self.source_value("display") == "on",
             "running_apps_count": self.source_attr("window", "running_apps_count"),
             "volume_entity": self.source_entity("audio"),
@@ -121,8 +122,8 @@ class WindowsMediaPlayer(BoundEntity, MediaPlayerEntity):
 
     async def async_turn_on(self) -> None:
         """开 = 解除屏幕锁（应用层那层遮盖）。"""
-        await self.device.async_send("lock.unlock")
+        await self.device.async_send("screen.unlock")
 
     async def async_turn_off(self) -> None:
         """关 = 上屏幕锁（没设过锁屏密码时客户端会忽略，按钮会弹回）。"""
-        await self.device.async_send("lock.lock")
+        await self.device.async_send("screen.lock")

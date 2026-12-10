@@ -35,7 +35,7 @@
 - **五张卡片的前端资源**（`/ha_windows/desktop-*.js`、`/ha_windows/tv-remote-card.js`），仪表盘里直接 `type: custom:desktop-rtc-card` 就能用，见下一节
 - 1 个媒体播放器：`media_player.*_mei_ti`——音量、当前活动窗口标题、屏幕锁开关都在一张卡上
 - 3 个控制实体：音量数字实体、屏幕锁开关、显示器开关
-- 设备下的 13 个按钮：锁屏 / 解锁 / 锁定系统 / 熄屏 / 亮屏 / 静音 / 播放暂停 / 上一曲 / 下一曲 / 休眠 / 重启 / 关机 / 上报锁屏状态
+- 设备下的 12 个按钮：锁屏 / 解锁 / 锁定系统 / 熄屏 / 亮屏 / 静音 / 播放暂停 / 上一曲 / 下一曲 / 休眠 / 重启 / 关机
 - 一个「在线」二进制传感器（`device_class: connectivity`）
 
 **设备改名、实体 ID 变化、桌面端重装后重新注册**，都不需要回来改配置：条目只记 `device_id`，每次发命令时现查该设备下的 `notify` 实体（优先 `mobile_app` 平台）。当前用的实体可以在在线传感器的 `notify_entity` 属性里看到。
@@ -48,21 +48,23 @@
 
 | 实体 | 状态来源（桌面端传感器） | 写操作（命令） |
 | --- | --- | --- |
-| `media_player.*_mei_ti` 媒体 | 音量 + 活动窗口 + 屏幕锁合成 | `audio.volume_set` / `volume_up/down`、`lock.lock` / `lock.unlock` |
+| `media_player.*_mei_ti` 媒体 | 音量 + 活动窗口 + 屏幕锁合成 | `audio.volume_set` / `volume_up/down`、`screen.lock` / `screen.unlock` |
 | `number.*_yin_liang` 音量 0–100 | `系统音量`（`desktop_audio`）的 state | `audio.volume_set` |
-| `switch.*_ping_mu_suo` 屏幕锁（应用层） | `会话状态` 属性 `is_custom_locked`（自绘全屏遮盖） | `lock.lock` / `lock.unlock` |
+| `switch.*_ping_mu_suo` 屏幕锁（应用层） | `会话状态` 属性 `is_custom_locked`（自绘全屏遮盖） | `screen.lock` / `screen.unlock` |
 | `switch.*_xian_shi_qi` 显示器 | `显示器`（`desktop_display`）== `on` | `screen.on` / `screen.off` |
+
+**屏幕锁开关的属性**（只透传设备上报的值，插件不自己存）：`locked` = `is_custom_locked`、`system_locked` = `is_locked`、`lock_reason` = `custom_lock_reason`。因为是轮询上报，锁屏后属性最长滞后约一分钟。媒体播放器上同样带这三个属性。
 
 **媒体播放器映射关系**：`volume_level` = 系统音量 ÷ 100，`media_title` = 当前活动窗口标题（屏幕锁生效时为空），开关（`turn_on` / `turn_off`）= 屏幕锁的解除/上锁；状态 `off`（屏幕锁生效）/ `on`（其余）。状态用 `on` 而不是 `playing`——桌面端没有真实的播放状态上报，标成播放会和实际不符。
 
-**两把锁为什么必须分开**：`lock.lock` / `lock.unlock` 解的是自绘的那层全屏遮盖（应用层），`screen.windows_lock` 走的是 `WindowsAPI.LockWorkStation()`（系统层）。系统锁一旦锁上，前面只剩 Windows 登录界面，任何命令都进不来，要解锁只能在机器前输凭据。它是单向动作，所以做成**按钮「锁定系统」**（`button.*_system_windows_lock`）而不是开关——开关点回去必然失败。想在锁屏后远程进去操作，用屏幕锁，或者在 `desktop-rtc-card` 的画面上直接输 Windows 密码。
+**两把锁为什么必须分开**：`screen.lock` / `screen.unlock` 管的是自绘的那层全屏遮盖（应用层），`system.lock` 走的是 `WindowsAPI.LockWorkStation()`（系统层）。系统锁一旦锁上，前面只剩 Windows 登录界面，任何命令都进不来，要解锁只能在机器前输凭据。它是单向动作，所以做成**按钮「锁定系统」**（`button.*_system_windows_lock`）而不是开关——开关点回去必然失败。想在锁屏后远程进去操作，用屏幕锁，或者在 `desktop-rtc-card` 的画面上直接输 Windows 密码。
 
 来源实体按「设备 + 注册名」现查，找不到时退到 `unique_id` 尾部（`desktop_audio` / `desktop_session` / `desktop_display` / `desktop_active_window`），所以设备改名、实体 ID 重新 slug 化都不需要重配。来源实体还没上报过时，控制实体显示为不可用，不会给一个假状态。
 
 两个必须知道的：
 
 - **音量反馈有延迟**。桌面端是轮询上报（约 30–60 秒一轮），拖完滑条状态不会立刻跳，下一轮上报才对齐。
-- **`lock.lock` 需要先在桌面端设过锁屏密码**，否则客户端会直接忽略这条命令，屏幕锁开关会自己弹回去。
+- **`screen.lock` 需要先在桌面端设过锁屏密码**，否则客户端会直接忽略这条命令，屏幕锁开关会自己弹回去。
 
 静音暂时没做成开关：客户端上报的 `is_muted` 目前恒为 `false`（`DeviceStatusService.GatherDeviceStatus` 里写死），拿它当状态只会一直显示「未静音」。要的话得先在客户端把真实的静音状态读出来。
 
@@ -133,8 +135,10 @@ condition:
 | 键盘 | `keyboard.type` | 直接给文本 |
 | 键盘 | `keyboard.key` | `enter` `esc` `tab` `win` `up` `down` `left` `right` |
 | 键盘 | `keyboard.hotkey` | `ctrl,alt,delete` 这样用逗号连 |
-| 屏幕 | `screen.off` `screen.on` `screen.lock` `screen.windows_lock` | 无 |
-| 锁屏 | `lock.lock` `lock.unlock` `lock.status` | 无；`lock.set_password` 参数就是新密码 |
+| 屏幕 | `screen.off` `screen.on` | 无 |
+| 屏幕（应用锁） | `screen.lock` `screen.unlock` | 无。`screen.lock` 是纯应用锁，没设密码时不执行，不会退回系统锁 |
+| 屏幕（应用锁） | `screen.set_password` | 新密码 |
+| 系统 | `system.lock` | 无。单向，只能锁，解不了 |
 | 音量 | `audio.volume_set` | 0–100；另有 `audio.volume_up` `audio.volume_down` `audio.mute`（`true`/`false`） |
 | 电源 | `system.sleep` `system.restart` `system.shutdown` | 无 |
 | 应用 | `app.launch` / `app.open_url` / `app.window_focus` | 路径 / 网址 / 窗口标题 |
