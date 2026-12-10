@@ -1,10 +1,11 @@
-"""开关类控制：屏幕锁（应用层）、系统锁、显示器。
+"""开关类控制：屏幕锁（应用层）、显示器。
 
-两把锁按「谁盖住了机器」来分，名字跟命令族对齐：
+只放双向的东西：
 - 屏幕锁 = `screen.lock` 那一层：桌面端自己画的全屏遮盖（应用层），可远程解 → `lock.lock` / `lock.unlock`
-- 系统锁 = `screen.windows_lock` 那一层：Windows 登录锁（系统层），只能锁不能远程解
-状态分别读会话传感器的 `is_custom_locked` / `is_locked`。
-显示器亮灭是另一件事，写 `screen.on` / `screen.off`。
+- 显示器 = `screen.on` / `screen.off`
+
+系统锁（`screen.windows_lock`，Windows 登录锁）是单向动作、锁上就解不回来，
+做成开关必然点了没反应，所以它在 `button.py` 里作为一个按钮，不在这里。
 """
 
 from __future__ import annotations
@@ -12,7 +13,6 @@ from __future__ import annotations
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .binding import SOURCE_DISPLAY, SOURCE_SESSION, BoundEntity
@@ -31,7 +31,6 @@ async def async_setup_entry(
     async_add_entities(
         [
             WindowsScreenLockSwitch(device),
-            WindowsSystemLockSwitch(device),
             WindowsDisplaySwitch(device),
         ],
         update_before_add=False,
@@ -56,28 +55,6 @@ class WindowsScreenLockSwitch(BoundEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs) -> None:
         await self.device.async_send("lock.unlock")
-
-
-class WindowsSystemLockSwitch(BoundEntity, SwitchEntity):
-    """系统锁：Windows 登录锁，只能锁、不能远程解。"""
-
-    SOURCES = {"session": SOURCE_SESSION}
-
-    def __init__(self, device: WindowsDevice) -> None:
-        super().__init__(device, "system_lock", "系统锁", "mdi:lock-alert")
-
-    @property
-    def is_on(self) -> bool:
-        return bool(self.source_attr("session", "is_locked"))
-
-    async def async_turn_on(self, **kwargs) -> None:
-        await self.device.async_send("screen.windows_lock")
-
-    async def async_turn_off(self, **kwargs) -> None:
-        raise HomeAssistantError(
-            "系统锁不能远程解除：那条路上只有 Windows 登录界面，"
-            "要解锁得在机器前输入凭据。需要可远程解的锁请用「屏幕锁」"
-        )
 
 
 class WindowsDisplaySwitch(BoundEntity, SwitchEntity):

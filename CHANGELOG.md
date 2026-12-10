@@ -2,6 +2,23 @@
 
 按时间倒序，最新在最上面。
 
+## 2026-12-10 19:55 系统锁从 switch 改成 button（2026.12.10.14）
+
+**原因（用户）**：单向的动作不该做成 switch 实体，点回去必然失败。
+
+**改动**：
+- `switch.py`：删掉 `WindowsSystemLockSwitch`（key `system_lock`）及其注册，去掉不再需要的 `HomeAssistantError` 导入；模块注释改成「只放双向的东西」。
+- `button.py`：新增按钮 `system_windows_lock`「锁定系统」，命令 `screen.windows_lock`。
+- 按钮总数 12 → 13；switch 实体 3 → 2。
+- README 控制实体表删掉系统锁那行，「两把锁为什么必须分开」改写为「系统锁是单向动作，做成按钮」。
+- 媒体播放器的 `system_locked` 属性保留，它只读展示，不需要可写。
+
+**注意（已装过的环境）**：旧的 `switch.*_xi_tong_suo` 会变成无主实体，删掉；新按钮会在重载后出现。
+
+**验证**：`py_compile` 通过（switch.py、button.py）。系统锁按钮只能在真机上点一次看效果——点了会锁屏并断开命令通道，属预期。
+
+**备份**：上一个提交 `357f662` 可回滚。
+
 ## 2026-12-10 19:35 锁的两个实体改叫「屏幕锁 / 系统锁」（2026.12.10.13）
 
 **原因（用户）**：应该按 screen / system 来分——system 是系统，screen 是应用。

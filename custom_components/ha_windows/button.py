@@ -19,6 +19,8 @@ _LOGGER = logging.getLogger(__name__)
 BUTTONS: list[tuple[str, str, str, str, str]] = [
     ("lock_lock", "锁屏", "mdi:lock", "lock.lock", ""),
     ("lock_unlock", "解锁", "mdi:lock-open-variant", "lock.unlock", ""),
+    # 系统锁是单向的（LockWorkStation 只锁不解，锁上后命令通道就断了），只能做成按钮
+    ("system_windows_lock", "锁定系统", "mdi:lock-alert", "screen.windows_lock", ""),
     ("screen_off", "熄屏", "mdi:monitor-off", "screen.off", ""),
     ("screen_on", "亮屏", "mdi:monitor-eye", "screen.on", ""),
     ("volume_mute", "静音", "mdi:volume-mute", "audio.mute", "true"),
