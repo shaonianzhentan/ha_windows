@@ -33,12 +33,32 @@
 添加完会自动出现：
 
 - **五张卡片的前端资源**（`/ha_windows/desktop-*.js`、`/ha_windows/tv-remote-card.js`），仪表盘里直接 `type: custom:desktop-rtc-card` 就能用，见下一节
+- 3 个控制实体：`number.*_yin_liang`（音量滑条）、`switch.*_suo_ping`（锁屏）、`switch.*_ping_mu`（屏幕亮灭）——状态直接读桌面端的传感器，见下一节
 - 设备下的 12 个按钮：锁屏 / 解锁 / 熄屏 / 亮屏 / 静音 / 播放暂停 / 上一曲 / 下一曲 / 休眠 / 重启 / 关机 / 上报锁屏状态
 - 一个「在线」二进制传感器（`device_class: connectivity`）
 
 **设备改名、实体 ID 变化、桌面端重装后重新注册**，都不需要回来改配置：条目只记 `device_id`，每次发命令时现查该设备下的 `notify` 实体（优先 `mobile_app` 平台）。当前用的实体可以在在线传感器的 `notify_entity` 属性里看到。
 
 唯一需要重配的情况是设备本身被删了再重建——那时 `device_id` 变了，删掉旧条目重新添加一次即可。
+
+## 控制实体
+
+控制实体不另起一套状态，状态就是从桌面端已有的传感器上读来的，所以仪表盘上拖滑条、点开关，看到的值和桌面端真实状态一致：
+
+| 实体 | 状态来源（桌面端传感器） | 写操作（命令） |
+| --- | --- | --- |
+| `number.*_yin_liang` 音量 0–100 | `系统音量`（`desktop_audio`）的 state | `audio.volume_set` |
+| `switch.*_suo_ping` 锁屏 | `会话状态`（`desktop_session`）== `locked`（系统锁屏与自绘锁屏都算） | `lock.lock` / `lock.unlock` |
+| `switch.*_ping_mu` 屏幕 | `显示器`（`desktop_display`）== `on` | `screen.on` / `screen.off` |
+
+来源实体按「设备 + 注册名」现查，找不到时退到 `unique_id` 尾部（`desktop_audio` / `desktop_session` / `desktop_display`），所以设备改名、实体 ID 重新 slug 化都不需要重配。来源实体还没上报过时，控制实体显示为不可用，不会给一个假状态。
+
+两点必须知道的：
+
+- **音量反馈有延迟**。桌面端是轮询上报（约 30–60 秒一轮），拖完滑条状态不会立刻跳，下一轮上报才对齐。
+- **`lock.lock` 需要先在桌面端设过锁屏密码**，否则客户端会直接忽略这条命令，开关会自己弹回去。
+
+静音暂时没做成开关：客户端上报的 `is_muted` 目前恒为 `false`（`DeviceStatusService.GatherDeviceStatus` 里写死），拿它当状态只会一直显示「未静音」。要的话得先在客户端把真实的静音状态读出来。
 
 ## 五张卡片
 

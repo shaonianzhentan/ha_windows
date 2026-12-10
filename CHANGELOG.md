@@ -2,6 +2,27 @@
 
 按时间倒序，最新在最上面。
 
+## 2026-12-10 18:45 补控制实体：音量数字实体 + 锁屏/屏幕开关（2026.12.10.10）
+
+**原因（用户）**：要的是「控制」这一块——音量应该是个数字实体、实际值关联系统音量；锁屏应该是个开关、状态读设备里的实体。此前只做了命令按钮，属于「一下子」而不是「可调」。
+
+**依据（读客户端源码确认）**：桌面端 `DeviceStatusService.BuildCategorySensors` 注册的传感器及其取值——
+`desktop_audio` 系统音量：state 为整数字符串、单位 %，属性 `volume`/`is_muted`；
+`desktop_session` 会话状态：state ∈ `active/idle/locked/shutting_down`，属性 `is_locked`/`is_custom_locked`；
+`desktop_display` 显示器：state ∈ `on/off`。
+
+**改动**：
+- 新增 `binding.py`：`SourceSpec` + `find_source()`（先按注册名匹配，再退到 `unique_id` 尾部）+ `BoundEntity` 基类——解析来源实体、`async_track_state_change_event` 跟随来源状态、监听实体注册表变化在设备改名后重新绑定、来源缺失时 `available=False`。
+- 新增 `number.py`：`WindowsVolumeNumber`，0–100 步长 1、滑块模式，`native_value` 读 `desktop_audio` 的 state，写入发 `audio.volume_set`。
+- 新增 `switch.py`：`WindowsLockSwitch`（`会话状态 == locked`，写 `lock.lock` / `lock.unlock`）、`WindowsDisplaySwitch`（`显示器 == on`，写 `screen.on` / `screen.off`）。
+- `const.py`：`PLATFORMS` 增加 `number`、`switch`。
+
+**没做的**：静音开关。客户端 `GatherDeviceStatus` 里 `data.IsVolumeMuted = false` 是写死的，属性恒为 false，做成开关只会一直显示未静音；要做需先在客户端读真实静音状态。
+
+**验证**：6 个 py 文件 `py_compile` 通过；客户端常量 `desktop_audio` / `desktop_session` / `desktop_display` 已逐一比对。
+
+**备份**：上一个提交 `24bfa6c` 可回滚。
+
 ## 2026-12-10 18:20 配置条目只存 device_id，notify 实体改为运行时解析（2026.12.10.9）
 
 **原因（用户）**：安装条目时为什么不只选设备、让插件自己读通知实体？设备名称一改，实体 ID 跟着变，写死的实体 ID 就废了。
