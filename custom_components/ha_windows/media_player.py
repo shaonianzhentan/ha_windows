@@ -62,7 +62,8 @@ class WindowsMediaPlayer(BoundEntity, MediaPlayerEntity):
         | MediaPlayerEntityFeature.TURN_OFF
         | MediaPlayerEntityFeature.VOLUME_SET
         | MediaPlayerEntityFeature.VOLUME_STEP
-        | MediaPlayerEntityFeature.MEDIA_PLAY_PAUSE
+        | MediaPlayerEntityFeature.PLAY
+        | MediaPlayerEntityFeature.PAUSE
         | MediaPlayerEntityFeature.PREVIOUS_TRACK
         | MediaPlayerEntityFeature.NEXT_TRACK
     )
@@ -123,6 +124,14 @@ class WindowsMediaPlayer(BoundEntity, MediaPlayerEntity):
         await self.device.async_send("audio.volume_down")
 
     # ---------------------------------------------------------------- 媒体键（系统媒体键，作用于当前前台播放器）
+
+    # 客户端只有一个 `media.play_pause` 开关命令，没有独立的 play / pause。
+    # 所以 HA 的 play / pause / play_pause 三个服务都发同一条，实际效果都是切换。
+    async def async_media_play(self) -> None:
+        await self.device.async_send("media.play_pause")
+
+    async def async_media_pause(self) -> None:
+        await self.device.async_send("media.play_pause")
 
     async def async_media_play_pause(self) -> None:
         await self.device.async_send("media.play_pause")

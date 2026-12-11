@@ -2,6 +2,33 @@
 
 按时间倒序，最新在最上面。时间为提交时间。
 
+## 2026-12-11 19:30 修复：HA 删掉 `MEDIA_PLAY_PAUSE` 特性位，添加设备后条目直接 setup 失败（2026.12.11.1）
+
+**原因（用户）**：「关联了那个设备之后出现的问题」——添加集成、选中桌面端设备提交后，条目立刻变成 `setup_error`，实体一个都出不来。
+
+**根因（实测得出，非推测）**：`media_player.py` 第 65 行用了 `MediaPlayerEntityFeature.MEDIA_PLAY_PAUSE`，而 HA 现版本的枚举里**已经没有这个成员**（HA 2026.11.3 实测成员只有 `PLAY`、`PAUSE`，没有 `PLAY_PAUSE`）。特征位在**模块导入阶段**求值，所以 `media_player` 平台 import 就抛 `AttributeError` → `async_forward_entry_setups` 抛 `ImportError: Exception importing custom_components.ha_windows.media_player` → `__init__.py` 的 `async_setup_entry` 整体失败 → 条目 `state: setup_error`。
+
+复现与取证（测试环境，HA 2026.11.3，`/home/pi/.homeassistant`）：
+- 未修前通过 REST `POST /api/config/config_entries/flow` 走真实流程，提交后返回 `"state": "setup_error"`；
+- 日志逐字：`AttributeError: type object 'MediaPlayerEntityFeature' has no attribute 'MEDIA_PLAY_PAUSE'`，随后 `Error setting up entry DESKTOP-OHI7M83 for ha_windows`。
+
+**改动**：
+- `media_player.py`：`_attr_supported_features` 里 `MEDIA_PLAY_PAUSE` 拆成 `PLAY | PAUSE`。
+- `media_player.py`：补 `async_media_play()` / `async_media_pause()`，与既有的 `async_media_play_pause()` 一样都发 `media.play_pause`——客户端只有一个切换命令，没有独立 play / pause，HA 这三个服务落到设备上是同一个动作（注释已写在代码里）。
+- `manifest.json`：版本 `2026.12.10.17` → `2026.12.11.1`。
+
+**验证（全在测试环境跑通）**：
+- `py_compile` 过。
+- 重新走添加集成流程：返回 `"state": "loaded"`，不再是 `setup_error`。
+- 实体注册表出现两个实体：`binary_sensor.desktop_ohi7m83_zai_xian`（state `on`）、`media_player.desktop_ohi7m83_mei_ti`。
+- 媒体播放器的 `supported_features = 17845`，对应 TURN_ON+TURN_OFF+VOLUME_SET+VOLUME_STEP+PREVIOUS_TRACK+NEXT_TRACK+PLAY+PAUSE，逐位核对无误。
+- 五张卡片资源全部 200：`/ha_windows/desktop-rtc-card.js`、`desktop-camera-card.js`、`desktop-remote-card.js`、`desktop-stream-card.js`、`tv-remote-card.js`（`Content-Type: text/javascript`），说明 `StaticPathConfig` + `add_extra_js_url` 这条路也通了。
+- 日志除「自定义集成未经测试」这条通用提示外，`ha_windows` 无任何 ERROR/Traceback；先前那条 `Detected blocking call to import_module` 属于导入失败的副产物，已随之消失。
+
+**没验到的**：媒体播放器的实际控制（音量/媒体键/屏幕锁）没测——测试环境里 `DESKTOP-OHI7M83` 只注册了 `device_tracker` / `notify` / `battery_level`，没有 `desktop_audio`、`desktop_session`、`desktop_display`、`desktop_active_window` 四个来源传感器，所以实体按设计显示 `unavailable`（`BoundEntity.available` 要求四个来源都在）。要验控制得让桌面端客户端连上并上报。
+
+**备份**：`_backup/2026-12-11-media-feature/media_player.py.bak`、`manifest.json.bak`；上一个提交 `5e962eb` 可回滚。
+
 ## 2026-12-10 20:2x 实体收敛到 2 个：只留媒体播放器 + 在线传感器（2026.12.10.17）
 
 **原因（用户）**：「我要那么多实体干啥，不要的都删除掉。」此前 17 个实体（12 个按钮 + 音量数字 + 屏幕锁开关 + 显示器开关 + 在线 + 媒体播放器）里，只有媒体播放器是用户真正要的。
